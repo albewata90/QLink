@@ -1,0 +1,79 @@
+name: Build QLink Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows x64 installer and portable EXE
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+      - name: Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install dependencies (locked when lockfile exists)
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) {
+            npm ci --no-audit --no-fund
+          } else {
+            npm install --no-audit --no-fund
+          }
+      - name: Verify untouched QLink renderer and desktop source
+        run: npm run check
+      - name: Build Windows NSIS and portable artifacts
+        run: npm run dist:win
+      - name: Create SHA256 checksum file
+        shell: pwsh
+        run: |
+          $items = Get-ChildItem dist -Filter 'QLink-*.exe'
+          if (-not $items) { throw 'No installer executable produced' }
+          $items | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            "$hash *$($_.Name)"
+          } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - name: Upload installable builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: QLink-Windows-0.9.9.1-x64
+          path: |
+            dist/QLink-Setup-0.9.9.1-x64.exe
+            dist/QLink-Portable-0.9.9.1-x64.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    name: Publish tagged release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built artifacts
+        uses: actions/download-artifact@v5
+        with:
+          name: QLink-Windows-0.9.9.1-x64
+          path: release
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" release/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" release/* --title "QLink $tag" --notes "Windows x64 Electron build. Unsigned test release; verify with SHA256SUMS.txt." --repo "$GITHUB_REPOSITORY"
+          fi

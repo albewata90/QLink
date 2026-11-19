@@ -1,0 +1,167 @@
+'use strict';
+
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const {
+  app, BrowserWindow, Menu, dialog, ipcMain,
+  net, protocol, session
+} = require('electron');
+const { APP_URL, isApplicationURL, isApplicationOrigin, isOutputPopup } = require('./url-policy.cjs');
+const { capabilities } = require('./native/engines.cjs');
+
+// A standard, secure, stable origin keeps QLink's IndexedDB media cache and
+// localStorage available across application restarts. No HTTP server or Edge.
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'qlink',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+}]);
+
+app.setName('QLink');
+app.setAppUserModelId('io.qlink.showcontrol');
+// Show-control cues and video layers must also start during timed / auto GO.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+
+let mainWindow = null;
+
+function sameAppContents(contents) {
+  const url = contents?.getURL?.() || '';
+  return isApplicationURL(url) || (url === 'about:blank' && contents.opener !== null);
+}
+
+function configureNavigation(contents) {
+  contents.on('will-navigate', (event, targetURL) => {
+    if (!isApplicationURL(targetURL)) event.preventDefault();
+  });
+  contents.setWindowOpenHandler(({ url, frameName }) => {
+    if (isOutputPopup(url, frameName)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          backgroundColor: '#000000',
+          autoHideMenuBar: true,
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            // Electron 45: share the opener process so the original
+            // window.open('') + document.write() Visual Output keeps working.
+            // Still no Node integration or privileged preload in this popup.
+            sandbox: false,
+            backgroundThrottling: false
+          }
+        }
+      };
+    }
+    return { action: 'deny' };
+  });
+}
+
+function installPermissions() {
+  // Only local QLink documents get the permissions needed by its existing UI.
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (!sameAppContents(contents)) return callback(false);
+    if (['midi', 'speaker-selection', 'window-management', 'fullscreen'].includes(permission)) {
+      return callback(true);
+    }
+    if (permission === 'fileSystem') {
+      // QLink's Browse Project Folder uses showDirectoryPicker({mode:'read'}).
+      return callback(details?.fileAccessType !== 'writable');
+    }
+    if (permission === 'media') {
+      const opts = {
+        type: 'question',
+        title: 'QLink media device permission',
+        message: 'Allow QLink to access the requested microphone or camera?',
+        buttons: ['Deny', 'Allow'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true
+      };
+      const prompt = mainWindow ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts);
+      prompt.then(({ response }) => callback(response === 1)).catch(() => callback(false));
+      return;
+    }
+    callback(false);
+  });
+
+  // Chromium may CHECK a permission before REQUESTING it, notably Web MIDI
+  // and the File System Access API. Both handlers are required in Electron.
+  session.defaultSession.setPermissionCheckHandler((contents, permission, origin, details) => {
+    if (!(isApplicationOrigin(origin) && sameAppContents(contents))) return false;
+    if (permission === 'fileSystem') return details?.fileAccessType !== 'writable';
+    return ['midi', 'speaker-selection', 'window-management', 'fullscreen', 'media'].includes(permission);
+  });
+
+  session.defaultSession.on('will-download', (event, item) => {
+    // Preserve the original renderer's download-based Save / Export workflow,
+    // but use a Windows Save dialog rather than an implicit Downloads path.
+    const chosen = dialog.showSaveDialogSync({
+      title: 'Save QLink file',
+      defaultPath: item.getFilename(),
+      buttonLabel: 'Save'
+    });
+    if (!chosen) item.cancel();
+    else item.setSavePath(chosen);
+  });
+}
+
+function createMainWindow() {
+  const win = new BrowserWindow({
+    title: 'QLink 0.9.9.1',
+    width: 1480,
+    height: 920,
+    minWidth: 980,
+    minHeight: 620,
+    show: false,
+    backgroundColor: '#080c10',
+    icon: path.join(__dirname, '..', 'build', 'qlink.ico'),
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webviewTag: false,
+      backgroundThrottling: false,
+      spellcheck: false
+    }
+  });
+  configureNavigation(win.webContents);
+  win.webContents.on('did-create-window', (child) => {
+    // QLink's current output uses about:blank + document.write(), unchanged.
+    configureNavigation(child.webContents);
+  });
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+  win.loadURL(APP_URL);
+  return win;
+}
+
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+
+app.whenReady().then(() => {
+  // One immutable app resource; do not expose arbitrary local file paths.
+  protocol.handle('qlink', (request) => {
+    if (!isApplicationURL(request.url)) {
+      return new Response('Not found', { status: 404 });
+    }
+    return net.fetch(pathToFileURL(path.join(__dirname, '..', 'app', 'index.html')).toString());
+  });
+  Menu.setApplicationMenu(null); // QLink has its own HTML menu.
+  ipcMain.handle('qlink:get-engine-capabilities', () => capabilities());
+  installPermissions();
+  if (gotLock) mainWindow = createMainWindow();
+}).catch((err) => {
+  dialog.showErrorBox('QLink startup failed', String(err?.stack || err));
+  app.quit();
+});
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) mainWindow = createMainWindow(); });

@@ -1,0 +1,7 @@
+QLink 0.9.9.1 Electron transition
+- Original HTML features: untouched (exact SHA256 in app/source-manifest.json)
+- Electron desktop shell: source created
+- Windows GitHub Actions build: configured but NOT run on GitHub
+- Installer / portable Windows .exe: NOT produced in this environment
+- Native audio/video engines: future integration boundary only
+- Hardware / codec validation: pending on Windows

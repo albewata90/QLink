@@ -1,2 +1,61 @@
-# QLink
-A theatre control software
+# QLink 0.9.9.1 — Electron / Windows
+
+Questo progetto **conserva byte per byte** la versione HTML 0.9.9.1 derivata dal prototipo funzionante 0.9.8.9.8. Non riscrive cue, transizioni, waveform, automation, Group, MIDI o output Visual.
+
+## Installazione e utilizzo (nessuna programmazione manuale)
+
+1. Creare un **repository GitHub** (privato se il sorgente non deve essere pubblico).
+2. Caricare i **contenuti** di questa cartella alla radice del repository, mantenendo anche `.github/workflows/windows-installer.yml`.
+3. Aprire GitHub → **Actions** → **Build QLink Windows** → **Run workflow**. Il workflow parte anche a ogni push su `main`.
+4. A compilazione riuscita, aprire l'esecuzione in Actions → **Artifacts** → scaricare `QLink-Windows-0.9.9.1-x64`.
+5. Dentro lo ZIP dell'artifact ci saranno:
+   - `QLink-Setup-0.9.9.1-x64.exe` — installer NSIS di Windows 64 bit;
+   - `QLink-Portable-0.9.9.1-x64.exe` — app portable;
+   - `SHA256SUMS.txt` — checksum per verificare i download.
+6. Per pubblicare automaticamente una Release scaricabile dal repository, creare e inviare il tag `v0.9.9.1`. Occorre permettere a GitHub Actions di scrivere le Releases (impostazione repository, se necessaria).
+
+**Nota:** questo ambiente non ha accesso al registry npm né a un runner Windows, quindi l'eseguibile Electron/NSIS non è stato compilato qui. GitHub Actions lo compilerà sul runner Windows. Non confondere il precedente launcher Edge/Go con questa build.
+
+## Test / uso da riga di comando (opzionale)
+
+Richiede Node.js 22+ (24 consigliato):
+
+```sh
+npm install
+npm run check
+npm start
+npm run dist:win
+```
+
+Le dipendenze sono fissate a versioni specifiche. Non è presente un `package-lock.json`, perché non sarebbe corretto inventarne uno offline. Su GitHub la prima esecuzione usa `npm install`. Dopo una prima installazione online, committare il lockfile generato per usare automaticamente `npm ci` in seguito.
+
+## Perché `qlink://app/index.html`
+
+La finestra è Electron, **non Edge**. Lo schema `qlink://` è interno, sicuro e *standard* per Chromium: dà un'origine stabile a IndexedDB e localStorage, necessari alla cache dei media e alle impostazioni persistenti. Non apre alcun server HTTP e non richiede connettività in fase di spettacolo. L'origine è diversa dalla vecchia versione HTML aperta in browser, quindi non importa automaticamente la vecchia cache: usare il salvataggio dello show e la funzione **Browse Project Folder…** per ricollegare i media o trasferire uno Show Bundle.
+
+La finestra Visual Output usa ancora il sistema `window.open('', 'stagecueOutput')` e `document.write()` del motore originale, autorizzato soltanto per quella finestra. Le altre finestre esterne sono bloccate.
+
+## Compatibilità delle funzioni
+
+- Audio, Visual, Group, Automation, Fade, trigger, MIDI, OSC e waveform: **codice HTML originale invariato**.
+- Input di media e ricollegamento: rimangono quelli dell'HTML. L'accesso a cartelle e file va collaudato su Windows con i media reali.
+- Output video: finestra Electron secondaria, senza riscrivere il motore video; richiede test con un vero secondo monitor/proiettore.
+- File dello show: invariato. Il caricamento automatico dei media nella cache Electron non è una nuova funzione della v0.9.9.1.
+- Codec: rimangono quelli supportati dalla distribuzione Electron/Chromium. Non è incluso un decoder FFmpeg esterno.
+- MIDI: vengono richiesti i permessi Chromium necessari; OSC WebSocket usa ancora il bridge esterno già previsto nell'HTML.
+- Installer attualmente **non firmato**. Windows SmartScreen potrebbe avvisare; per la distribuzione professionale sarà opportuna una firma del codice.
+
+## Architettura per futuri engine nativi
+
+`desktop/native/engines.cjs` dichiara le capacità dell'app e, in questa versione, disattiva esplicitamente gli engine nativi. `desktop/preload.cjs` espone un unico bridge isolato `window.qlinkDesktop.getEngineCapabilities()` senza toccare il motore esistente. A una versione futura corrisponderanno driver audio/video nativi caricati dal processo principale o da processi separati, accompagnati da una *facade* esplicita per cue, sync e media. Non è ancora implementata nessuna di queste sostituzioni.
+
+## Test Windows prima dell'utilizzo in teatro
+
+1. Avvio e riavvio: preferenze e cache persistenti.
+2. Apertura di uno show precedente, Browse Project Folder, relink Missing e refresh waveform.
+3. GO, STOP ALL e transizioni Audio / Visual / Group / Automation.
+4. Due Video consecutivi con dissolvenza, Output su monitor secondario, fullscreen, maschere, keystone e warp.
+5. Trigger marker e periferiche MIDI USB (input e output); OSC Bridge locale.
+6. Sospensione/riattivazione display, rimozione monitor e ripresa dopo crash.
+
+Non utilizzare una build non collaudata in uno spettacolo dal vivo.
