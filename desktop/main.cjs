@@ -45,10 +45,10 @@ function configureNavigation(contents) {
           webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
-            // Electron 45: share the opener process so the original
-            // window.open('') + document.write() Visual Output keeps working.
-            // Still no Node integration or privileged preload in this popup.
-            sandbox: false,
+            // Electron 45 requires the popup to use the opener's sandbox state:
+            // a mismatch makes window.open() return null and breaks both
+            // image and video projection. Keep Node disabled in both windows.
+            sandbox: true,
             backgroundThrottling: false
           }
         }

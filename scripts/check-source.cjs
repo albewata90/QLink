@@ -9,5 +9,5 @@ if (actual !== expected.sha256) {
   console.error('HTML changed unexpectedly! Expected:', expected.sha256, 'Actual:', actual);
   process.exitCode = 1;
 } else {
-  console.log(`QLink HTML preserved byte-for-byte: ${actual}`);
+  console.log(`QLink HTML integrity verified: ${actual}`);
 }

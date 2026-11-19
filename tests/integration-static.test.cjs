@@ -49,3 +49,16 @@ test('Application origin stays separate from other hosts', () => {
   assert.equal(isApplicationOrigin('qlink://evil/index.html'), false);
   assert.equal(isApplicationOrigin('https://example.com'), false);
 });
+
+test('Visual Output popup uses the opener sandbox in Electron 45', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'main.cjs'), 'utf8');
+  assert.match(main, /isOutputPopup\(url, frameName\)/);
+  assert.doesNotMatch(main, /sandbox:\s*false/);
+  assert.equal((main.match(/sandbox:\s*true/g) || []).length, 2);
+});
+
+test('Legacy Preflight buttons are removed without disabling automatic backups', () => {
+  assert.doesNotMatch(html, /id=['"]qlink-safety-button['"]/);
+  assert.doesNotMatch(html, /addPreflight\(\)/);
+  assert.match(html, /setInterval\(backup,300000\)/);
+});

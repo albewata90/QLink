@@ -29,7 +29,7 @@ jobs:
           } else {
             npm install --no-audit --no-fund
           }
-      - name: Verify untouched QLink renderer and desktop source
+      - name: Verify QLink renderer integrity and desktop source
         run: npm run check
       - name: Build Windows NSIS and portable artifacts
         run: npm run dist:win

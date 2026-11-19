@@ -1,6 +1,6 @@
 # QLink 0.9.9.1 — Electron / Windows
 
-Questo progetto **conserva byte per byte** la versione HTML 0.9.9.1 derivata dal prototipo funzionante 0.9.8.9.8. Non riscrive cue, transizioni, waveform, automation, Group, MIDI o output Visual.
+Questo progetto mantiene la struttura e le funzionalità HTML di QLink 0.9.9.1, con correzioni mirate alla finestra Visual Output su Electron 45 e rimozione dei pulsanti Preflight/Diagnostics sovrapposti all'interfaccia. Cue, transizioni, waveform, automation, Group, MIDI e motore Visual non vengono riscritti.
 
 ## Installazione e utilizzo (nessuna programmazione manuale)
 
