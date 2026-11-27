@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {
@@ -109,7 +110,7 @@ function installPermissions() {
 
 function createMainWindow() {
   const win = new BrowserWindow({
-    title: 'QLink 0.9.9.1',
+    title: 'QLink 0.9.9.2',
     width: 1480,
     height: 920,
     minWidth: 980,
@@ -129,6 +130,15 @@ function createMainWindow() {
     }
   });
   configureNavigation(win.webContents);
+  // Apply the small 0.9.9.2 patch after all original HTML scripts have loaded.
+  // The original renderer remains unchanged and checksum-verified.
+  win.webContents.on('did-finish-load', () => {
+    if (!isApplicationURL(win.webContents.getURL())) return;
+    const patch = fs.readFileSync(path.join(__dirname, 'renderer-patch.cjs'), 'utf8');
+    win.webContents.executeJavaScript(patch, true).catch(err => {
+      console.error('QLink renderer patch failed:', err);
+    });
+  });
   win.webContents.on('did-create-window', (child) => {
     // QLink's current output uses about:blank + document.write(), unchanged.
     configureNavigation(child.webContents);
