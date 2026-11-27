@@ -1,4 +1,4 @@
-# QLink 0.9.9.3 — Electron / Windows
+# QLink 0.9.9.5 — Electron / Windows
 
 Questa release utilizza il renderer HTML verificato della 0.9.9.1, senza riscriverlo. In Electron applica un piccolo patch separato per GO da tastiera, scelta dei Trigger Marker e regolazione con rotella. Restano inoltre le correzioni mirate alla finestra Visual Output su Electron 45 e rimozione dei pulsanti Preflight/Diagnostics sovrapposti all'interfaccia. Cue, transizioni, waveform, automation, Group, MIDI e motore Visual non vengono riscritti.
 
@@ -7,12 +7,12 @@ Questa release utilizza il renderer HTML verificato della 0.9.9.1, senza riscriv
 1. Creare un **repository GitHub** (privato se il sorgente non deve essere pubblico).
 2. Caricare i **contenuti** di questa cartella alla radice del repository, mantenendo anche `.github/workflows/windows-installer.yml`.
 3. Aprire GitHub → **Actions** → **Build QLink Windows** → **Run workflow**. Il workflow parte anche a ogni push su `main`.
-4. A compilazione riuscita, aprire l'esecuzione in Actions → **Artifacts** → scaricare `QLink-Windows-0.9.9.3-x64`.
+4. A compilazione riuscita, aprire l'esecuzione in Actions → **Artifacts** → scaricare `QLink-Windows-0.9.9.5-x64`.
 5. Dentro lo ZIP dell'artifact ci saranno:
-   - `QLink-Setup-0.9.9.3-x64.exe` — installer NSIS di Windows 64 bit;
-   - `QLink-Portable-0.9.9.3-x64.exe` — app portable;
+   - `QLink-Setup-0.9.9.5-x64.exe` — installer NSIS di Windows 64 bit;
+   - `QLink-Portable-0.9.9.5-x64.exe` — app portable;
    - `SHA256SUMS.txt` — checksum per verificare i download.
-6. Per pubblicare automaticamente una Release scaricabile dal repository, creare e inviare il tag `v0.9.9.3`. Occorre permettere a GitHub Actions di scrivere le Releases (impostazione repository, se necessaria).
+6. Per pubblicare automaticamente una Release scaricabile dal repository, creare e inviare il tag `v0.9.9.5`. Occorre permettere a GitHub Actions di scrivere le Releases (impostazione repository, se necessaria).
 
 **Nota:** questo ambiente non ha accesso al registry npm né a un runner Windows, quindi l'eseguibile Electron/NSIS non è stato compilato qui. GitHub Actions lo compilerà sul runner Windows. Non confondere il precedente launcher Edge/Go con questa build.
 
@@ -37,10 +37,10 @@ La finestra Visual Output usa ancora il sistema `window.open('', 'stagecueOutput
 
 ## Compatibilità delle funzioni
 
-- Audio, Visual, Group, Automation, Fade, trigger, MIDI, OSC e waveform: **HTML di base invariato**. `desktop/renderer-patch.cjs` corregge interazioni specifiche della versione Windows 0.9.9.3.
+- Audio, Visual, Group, Automation, Fade, trigger, MIDI, OSC e waveform: **HTML di base invariato**. `desktop/renderer-patch.cjs` corregge interazioni specifiche della versione Windows 0.9.9.5.
 - Input di media e ricollegamento: rimangono quelli dell'HTML. L'accesso a cartelle e file va collaudato su Windows con i media reali.
 - Output video: finestra Electron secondaria, senza riscrivere il motore video; richiede test con un vero secondo monitor/proiettore.
-- File dello show: invariato. Il caricamento automatico dei media nella cache Electron non è una nuova funzione della v0.9.9.3.
+- File dello show: invariato. Il caricamento automatico dei media nella cache Electron non è una nuova funzione della v0.9.9.5.
 - Codec: rimangono quelli supportati dalla distribuzione Electron/Chromium. Non è incluso un decoder FFmpeg esterno.
 - MIDI: vengono richiesti i permessi Chromium necessari; OSC WebSocket usa ancora il bridge esterno già previsto nell'HTML.
 - Installer attualmente **non firmato**. Windows SmartScreen potrebbe avvisare; per la distribuzione professionale sarà opportuna una firma del codice.
@@ -60,14 +60,31 @@ La finestra Visual Output usa ancora il sistema `window.open('', 'stagecueOutput
 
 Non utilizzare una build non collaudata in uno spettacolo dal vivo.
 
-## Stato funzionale 0.9.9.3
+## Stato funzionale 0.9.9.5
 
 La selezione dei marker ora segue la cue effettivamente visualizzata nella waveform. La rotella regola slider e spinbox, il pan del dock e i trigger marker; ulteriori handle grafici richiedono verifiche dedicate. L'audio incorporato nelle Visual cue con Video Output chiuso resta da correggere (#3). Verificare su Windows prima dell'uso in uno show.
 
-## Icone unificate — 0.9.9.3
+## Icone unificate — 0.9.9.5
 
 La build utilizza **una sola sorgente Navi completa** in `build/navi.png`: le quattro ali e tutti e tre i punti restano visibili, senza ritaglio dal logotipo. Lo script `scripts/generate-icons.cjs` ricrea `build/qlink.ico` a ogni controllo/build (16, 24, 32, 48, 64, 128 e 256 px) senza dipendenze esterne. Il vecchio ICO errato non è più versionato.
 
-Sono collegati allo stesso asset: icona EXE e finestra, NSIS installer, uninstaller e header, collegamenti del menu Start/Desktop, favicon Electron (richiesta `qlink://app/favicon.png?v=0.9.9.3`, non in cache) e la favicon HTML originale, che già incorpora questa medesima immagine. Nessuna modifica al motore cue/media.
+Sono collegati allo stesso asset: icona EXE e finestra, NSIS installer, uninstaller e header, collegamenti del menu Start/Desktop, favicon Electron (richiesta `qlink://app/favicon.png?v=0.9.9.5`, non in cache) e la favicon HTML originale, che già incorpora questa medesima immagine. Nessuna modifica al motore cue/media.
 
-Su Windows, se un collegamento **già aggiunto alla barra delle applicazioni** continua a visualizzare l'icona precedente, rimuoverlo e riaggiungerlo dopo l'installazione; Windows può mantenere una cache delle vecchie icone. Per testare una nuova versione usare i nuovi EXE della build 0.9.9.3, non l'artifact 0.9.9.2.
+Su Windows, se un collegamento **già aggiunto alla barra delle applicazioni** continua a visualizzare l'icona precedente, rimuoverlo e riaggiungerlo dopo l'installazione; Windows può mantenere una cache delle vecchie icone. Per testare una nuova versione usare i nuovi EXE della build 0.9.9.5, non l'artifact 0.9.9.2.
+
+## Automation e Show — 0.9.9.5
+
+- Le cue **Automation/Transition** non mostrano più Play e Stop nella colonna Play della Cue List. GO, autofollow, MIDI e le normali transizioni restano operativi.
+- Nel relativo Inspector, quando il parametro include **Audio Gain**, è selezionabile la curva **Linear, Ease In, Ease Out, S-Curve o Equal Power**, in coerenza con i fade della waveform. La scelta usa il già esistente campo serializzato `fadeInCurve` della cue: gli show precedenti restano Linear.
+- In modalità **Show** i pannelli Show Status e Waveform non hanno più cornici e ombre interne rosse. Il tema Edit resta invariato.
+
+Le correzioni per la riproduzione audio delle Visual senza Video Output (#3) e per la waveform dei file video (#11) sono separate da questa modifica e richiedono ancora prove su media reali.
+
+## Riproduzione Visual senza Output e waveform — 0.9.9.5
+
+- Le **Visual cue video con audio** creano un player audio indipendente nel renderer principale. L'output del proiettore resta silenziato (niente doppia riproduzione); aprire/chiudere la finestra non cambia il routing sonoro. Il player usa la catena Web Audio già esistente (Gain, Pan, mute, mix bus, automation ed EQ). Playback, Pause/Resume, Stop, Stop All e seek si allineano alla cue.
+- La **waveform stereo dei file video** viene estratta dalla vera traccia audio con FFmpeg incluso nella distribuzione Windows, anziché tentare di decodificare il contenitore MP4/MOV/WebM come un AudioBuffer. I picchi sono mantenuti in memoria per cue; video senza audio mostrano la dicitura dedicata **NO AUDIO TRACK**. Un file video importato in precedenza viene rielaborato alla prima selezione/riproduzione della cue.
+- Il decoder utilizza un canale IPC isolato, senza permettere di scegliere comandi né percorsi locali; analizza fino a 220 MiB di sorgente per richiesta. File più grandi non ottengono una waveform da questo decoder e devono essere ottimizzati o ridotti per l'analisi. Non altera i file dello show.
+- Include le modifiche di 0.9.9.4: Automation senza Play/Stop nella Cue List; scelta curve Audio Gain; bordi rossi Show Status/waveform rimossi. Icone Navi originali mantenute dalla 0.9.9.3.
+
+**Test:** sono presenti test automatici sulla struttura ICO, sulle curve, sulla logica del player indipendente, sui PCM stereo e su veri video MP4 con e senza audio. La compatibilità finale con monitor/proiettore fisico, formati multimediali differenti e dispositivi MIDI richiede comunque prova su Windows.

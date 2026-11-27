@@ -3,7 +3,7 @@
   "productName": "QLink",
   "version": "0.9.9",
   "private": true,
-  "description": "QLink show control for Windows (desktop version 0.9.9.3)",
+  "description": "QLink show control for Windows (desktop version 0.9.9.5)",
   "main": "desktop/main.cjs",
   "license": "UNLICENSED",
   "engines": {
@@ -24,7 +24,7 @@
   "build": {
     "appId": "io.qlink.showcontrol",
     "productName": "QLink",
-    "buildVersion": "0.9.9.3",
+    "buildVersion": "0.9.9.5",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -55,7 +55,7 @@
       ]
     },
     "nsis": {
-      "artifactName": "QLink-Setup-0.9.9.3-${arch}.${ext}",
+      "artifactName": "QLink-Setup-0.9.9.5-${arch}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
@@ -66,7 +66,13 @@
       "installerHeaderIcon": "build/qlink.ico"
     },
     "portable": {
-      "artifactName": "QLink-Portable-0.9.9.3-${arch}.${ext}"
-    }
+      "artifactName": "QLink-Portable-0.9.9.5-${arch}.${ext}"
+    },
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/ffmpeg.exe"
+    ]
+  },
+  "dependencies": {
+    "ffmpeg-static": "5.3.0"
   }
 }

@@ -9,6 +9,7 @@ const {
 } = require('electron');
 const { APP_URL, isApplicationURL, isApplicationOrigin, isOutputPopup, isFaviconURL } = require('./url-policy.cjs');
 const { capabilities } = require('./native/engines.cjs');
+const { decodeVideoWaveform, MAX_BYTES } = require('./native/video-waveform.cjs');
 
 // A standard, secure, stable origin keeps QLink's IndexedDB media cache and
 // localStorage available across application restarts. No HTTP server or Edge.
@@ -111,7 +112,7 @@ function installPermissions() {
 
 function createMainWindow() {
   const win = new BrowserWindow({
-    title: 'QLink 0.9.9.3',
+    title: 'QLink 0.9.9.5',
     width: 1480,
     height: 920,
     minWidth: 980,
@@ -131,14 +132,18 @@ function createMainWindow() {
     }
   });
   configureNavigation(win.webContents);
-  // Apply the small 0.9.9.3 patch after all original HTML scripts have loaded.
+  // Apply the small 0.9.9.5 patch after all original HTML scripts have loaded.
   // The original renderer remains unchanged and checksum-verified.
   win.webContents.on('did-finish-load', () => {
     if (!isApplicationURL(win.webContents.getURL())) return;
-    const patch = fs.readFileSync(path.join(__dirname, 'renderer-patch.cjs'), 'utf8');
-    win.webContents.executeJavaScript(patch, true).catch(err => {
-      console.error('QLink renderer patch failed:', err);
-    });
+    // Install after HTML initialization, preserving native show-control logic.
+    // Apply the existing controls patch before Automation/Show refinements.
+    (async () => {
+      for (const filename of ['renderer-patch.cjs', 'automation-ui-patch.cjs', 'visual-media-patch.cjs']) {
+        const script = fs.readFileSync(path.join(__dirname, filename), 'utf8');
+        await win.webContents.executeJavaScript(script, true);
+      }
+    })().catch(err => console.error('QLink desktop renderer patch failed:', err));
   });
   win.webContents.on('did-create-window', (child) => {
     // QLink's current output uses about:blank + document.write(), unchanged.
@@ -174,6 +179,20 @@ app.whenReady().then(() => {
   });
   Menu.setApplicationMenu(null); // QLink has its own HTML menu.
   ipcMain.handle('qlink:get-engine-capabilities', () => capabilities());
+  // Untrusted media comes only from this app's own isolated main renderer.
+  ipcMain.handle('qlink:video-waveform', async (event, bytes, hint) => {
+    if (!isApplicationURL(event.sender?.getURL?.())) {
+      throw new Error('QLink waveform decoder: invalid sender');
+    }
+    if (!(bytes instanceof Uint8Array || bytes instanceof ArrayBuffer) ||
+        !Number.isInteger(bytes.byteLength) || bytes.byteLength < 1 ||
+        bytes.byteLength > MAX_BYTES) {
+      throw new Error('QLink waveform decoder: invalid video source');
+    }
+    const video = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const duration = Number.isFinite(hint) ? Math.max(0, Math.min(36000, hint)) : 0;
+    return decodeVideoWaveform(video, duration);
+  });
   installPermissions();
   if (gotLock) mainWindow = createMainWindow();
 }).catch((err) => {
