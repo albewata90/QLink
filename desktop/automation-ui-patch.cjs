@@ -176,7 +176,17 @@
     'body.lock .show-wave-panel {',
     '  border-color: transparent !important;',
     '  box-shadow: none !important;',
-    '}'
+    '}',
+    '.qlink094-gain-curve {',
+    '  display: flex; align-items: center; justify-content: space-between;',
+    '  gap: 10px; padding: 8px 1px; font-size: 12px; color: #dce7f4;',
+    '}',
+    '.qlink094-gain-curve select {',
+    '  min-width: 130px; max-width: 65%; padding: 5px;',
+    '  border-radius: 5px; background: #07151f; color: #edf6ff;',
+    '  border: 1px solid #405d70;',
+    '}',
+    '.qlink094-gain-curve[hidden] { display: none !important; }'
   ].join('\n');
   document.head.appendChild(style);
   renderList();
