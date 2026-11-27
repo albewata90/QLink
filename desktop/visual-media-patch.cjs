@@ -64,8 +64,9 @@
     entry.media.remove();
   }
   function requestPlay(entry) {
-    if (!entry || entry.playPending || !entry.wantPlay || entry.userPaused ||
+    if (!entry || !entry.wantPlay || entry.userPaused ||
         scGloballyPaused || entry.media.error) return;
+    if (entry.playPending) { entry.retryPlay = true; return; }
     if (!entry.media.paused) return;
     entry.playPending = true;
     Promise.resolve(entry.media.play()).catch(error => {
@@ -73,7 +74,16 @@
         console.warn('QLink Visual audio playback:', entry.cue.name, error);
         entry.warned = true;
       }
-    }).finally(() => { entry.playPending = false; });
+    }).finally(() => {
+      entry.playPending = false;
+      // Pause+Resume may happen before an earlier play() Promise settles.
+      // Retry only when explicitly requested; do not retry a rejected
+      // autoplay attempt in a tight loop.
+      if (entry.retryPlay) {
+        entry.retryPlay = false;
+        requestPlay(entry);
+      }
+    });
   }
   function ensureAudio(cue) {
     if (!cue || cue.mediaKind !== 'video' || cue.type !== 'visual') return null;
@@ -106,7 +116,7 @@
     root.append(media);
     const entry = {
       cue, media, aid:cue.mediaAid, wantPlay:true, userPaused:false,
-      playPending:false, warned:false, pausedClock:null
+      playPending:false, retryPlay:false, warned:false, pausedClock:null
     };
     audioRecords.set(cue.id, entry);
     previousRoute(cue,media); // existing Web Audio gain, EQ, pan and master
