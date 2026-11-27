@@ -1,9 +1,9 @@
-/* QLink 0.9.9.4 — Automation editor, audio gain curve and Show layout.
+/* QLink 0.9.9.5 — Automation editor, audio gain curve and Show layout.
    Preserves the original, checksum-verified HTML renderer and its file format.
    Automation curves reuse the serialized fadeInCurve field already saved by QLink. */
 (function () {
   'use strict';
-  const VERSION = '0.9.9.4';
+  const VERSION = '0.9.9.5';
   const curves = [
     ['linear', 'Linear'],
     ['easeIn', 'Ease In'],
