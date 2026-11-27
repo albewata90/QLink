@@ -7,7 +7,7 @@ const {
   app, BrowserWindow, Menu, dialog, ipcMain,
   net, protocol, session
 } = require('electron');
-const { APP_URL, isApplicationURL, isApplicationOrigin, isOutputPopup } = require('./url-policy.cjs');
+const { APP_URL, isApplicationURL, isApplicationOrigin, isOutputPopup, isFaviconURL } = require('./url-policy.cjs');
 const { capabilities } = require('./native/engines.cjs');
 
 // A standard, secure, stable origin keeps QLink's IndexedDB media cache and
@@ -42,6 +42,7 @@ function configureNavigation(contents) {
         action: 'allow',
         overrideBrowserWindowOptions: {
           backgroundColor: '#000000',
+          icon: path.join(__dirname, '..', 'build', 'qlink.ico'),
           autoHideMenuBar: true,
           webPreferences: {
             nodeIntegration: false,
@@ -110,7 +111,7 @@ function installPermissions() {
 
 function createMainWindow() {
   const win = new BrowserWindow({
-    title: 'QLink 0.9.9.2',
+    title: 'QLink 0.9.9.3',
     width: 1480,
     height: 920,
     minWidth: 980,
@@ -130,7 +131,7 @@ function createMainWindow() {
     }
   });
   configureNavigation(win.webContents);
-  // Apply the small 0.9.9.2 patch after all original HTML scripts have loaded.
+  // Apply the small 0.9.9.3 patch after all original HTML scripts have loaded.
   // The original renderer remains unchanged and checksum-verified.
   win.webContents.on('did-finish-load', () => {
     if (!isApplicationURL(win.webContents.getURL())) return;
@@ -159,6 +160,13 @@ app.on('second-instance', () => {
 app.whenReady().then(() => {
   // One immutable app resource; do not expose arbitrary local file paths.
   protocol.handle('qlink', (request) => {
+    if (isFaviconURL(request.url)) {
+      // Single, complete Navi icon for the in-app favicon; versioned URL
+      // prevents Chromium from retaining an outdated cached logo fragment.
+      return new Response(fs.readFileSync(path.join(__dirname, '..', 'build', 'navi.png')), {
+        headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }
+      });
+    }
     if (!isApplicationURL(request.url)) {
       return new Response('Not found', { status: 404 });
     }

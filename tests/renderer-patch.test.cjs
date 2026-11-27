@@ -57,13 +57,13 @@ function event(override) {
   };
 }
 
-test('0.9.9.2 renderer patch is valid JavaScript and is injected in the Electron main world', () => {
+test('0.9.9.3 renderer patch is valid JavaScript and is injected in the Electron main world', () => {
   assert.doesNotThrow(() => new vm.Script(patch));
   const main = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'main.cjs'), 'utf8');
   assert.match(main, /webContents\.on\('did-finish-load'/);
   assert.match(main, /executeJavaScript\(patch, true\)/);
   assert.match(main, /isApplicationURL\(win\.webContents\.getURL\(\)\)/);
-  assert.match(patch, /0\.9\.9\.2/);
+  assert.match(patch, /0\.9\.9\.3/);
 });
 
 test('Space triggers exactly one GO with a focused range control, not with text entry or repeats', () => {
