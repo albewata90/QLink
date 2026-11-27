@@ -1,8 +1,8 @@
-/* QLink 0.9.9.2: small, Electron-only renderer compatibility fixes.
+/* QLink 0.9.9.3: small, Electron-only renderer compatibility fixes.
    The original HTML renderer stays intact and independently checksum-verified. */
 (function () {
   'use strict';
-  const VERSION = '0.9.9.2';
+  const VERSION = '0.9.9.3';
 
   function updateVersion() {
     document.title = 'QLink · v' + VERSION;
@@ -15,6 +15,13 @@
       .forEach(el => { el.textContent = VERSION; });
   }
   updateVersion();
+  // Replace the inherited HTML favicon explicitly (no cached logo fragment).
+  const favicon = document.querySelector('link[rel="icon"]');
+  if (favicon) {
+    favicon.setAttribute('href', 'qlink://app/favicon.png?v=' + VERSION);
+    favicon.setAttribute('type', 'image/png');
+    favicon.setAttribute('sizes', '256x256');
+  }
   document.getElementById('aboutori')?.addEventListener('click', () => {
     requestAnimationFrame(() => {
       document.querySelectorAll('#dlgc *').forEach(el => {
