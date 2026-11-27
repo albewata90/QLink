@@ -136,7 +136,9 @@ test('Pause/Resume without Video Output controls the independent audio', async (
   f.env.pauseTrack();
   assert.equal(f.media[0].paused, true);
   f.env.pauseTrack();
-  await Promise.resolve();
+  // play() resolves asynchronously; let the prior pending play promise settle
+  // before asserting the resumed state.
+  await new Promise(setImmediate);
   assert.equal(f.media[0].paused, false);
 });
 
