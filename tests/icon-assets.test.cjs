@@ -53,7 +53,7 @@ test('Installer, uninstaller, window and EXE all point to the same Navi .ico', (
 });
 
 test('Only the explicitly scoped favicon image is served via qlink', () => {
-  assert.equal(isFaviconURL('qlink://app/favicon.png?v=0.9.9.4'), true);
+  assert.equal(isFaviconURL('qlink://app/favicon.png?v=0.9.9.5'), true);
   assert.equal(isApplicationURL('qlink://app/favicon.png'), false);
   for (const url of ['qlink://another/favicon.png', 'qlink://app/private.png',
                      'file:///C:/image.png', 'qlink://app/../favicon.png']) {
