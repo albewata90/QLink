@@ -4,6 +4,7 @@
   'use strict';
   const VERSION = '0.9.9.5';
   const audioRecords = new Map();
+  const haveWave = cue => cue && cue._qlinkWaveDecodedAid === cue.mediaAid;
   const loads = new Map();
   const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
   const safeClock = () => ac().currentTime;
@@ -224,10 +225,10 @@
   // Extract stereo envelope through the Electron main process with FFmpeg.
   // Original decodeStageAudio(videoBytes) is invalid for MP4/MOV/WebM.
   ensureVisualWave=function(cue) {
-    if(cue?.mediaKind!=='video'||!cue.mediaAid||
-       cue._waveAid===cue.mediaAid)return;
+    if(cue?.mediaKind!=='video'||!cue.mediaAid||haveWave(cue))return;
     const aid=cue.mediaAid;
-    cue._waveAid=aid;cue._waveBuffer=null;cue._wavePaintProxy=null;
+    cue._qlinkWaveDecodedAid=aid;cue._waveAid=aid;
+    cue._waveBuffer=null;cue._wavePaintProxy=null;
     cue._waveError=false;cue._waveNoAudio=false;
     (async()=>{
       let bytes=visualBlobs[aid]||await idbGet(aid);
@@ -269,6 +270,7 @@
       if(cv&&!cv.hidden) {
         const g=cv.getContext('2d'),ratio=window.devicePixelRatio||1;
         g.save();g.setTransform(ratio,0,0,ratio,0,0);
+        g.fillStyle='#07131d';g.fillRect(9,13,275,20);
         g.fillStyle='#99a8b8';g.font='11px Segoe UI';
         g.fillText('NO AUDIO TRACK · video only',12,25);
         g.restore();
