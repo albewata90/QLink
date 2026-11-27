@@ -1,8 +1,8 @@
-/* QLink 0.9.9.3: small, Electron-only renderer compatibility fixes.
+/* QLink 0.9.9.4: small, Electron-only renderer compatibility fixes.
    The original HTML renderer stays intact and independently checksum-verified. */
 (function () {
   'use strict';
-  const VERSION = '0.9.9.3';
+  const VERSION = '0.9.9.4';
 
   function updateVersion() {
     document.title = 'QLink · v' + VERSION;
