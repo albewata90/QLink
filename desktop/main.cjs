@@ -42,6 +42,7 @@ function configureNavigation(contents) {
         action: 'allow',
         overrideBrowserWindowOptions: {
           backgroundColor: '#000000',
+          icon: path.join(__dirname, '..', 'build', 'qlink.ico'),
           autoHideMenuBar: true,
           webPreferences: {
             nodeIntegration: false,
