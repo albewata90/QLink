@@ -154,7 +154,8 @@
       if(cue.visualVolumeAuto)volume*=visualKeyAt(cue.visualVolumeKeys,expected,1);
       if(outgoing&&!active) {
         const out=(VisualEngine.outgoing||[]).find(x=>x.cue?.id===cue.id);
-        const fade=Number.parseFloat(out?.el?.style.opacity);
+        const fade=out?.el?.isConnected ?
+          Number.parseFloat(getComputedStyle(out.el).opacity) : NaN;
         if(Number.isFinite(fade))volume*=clamp(fade,0,1);
       }
       m.volume=clamp(volume,0,1);
