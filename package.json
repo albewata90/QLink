@@ -3,7 +3,7 @@
   "productName": "QLink",
   "version": "0.9.9",
   "private": true,
-  "description": "QLink show control for Windows (desktop version 0.9.9.2)",
+  "description": "QLink show control for Windows (desktop version 0.9.9.3)",
   "main": "desktop/main.cjs",
   "license": "UNLICENSED",
   "engines": {
@@ -12,8 +12,10 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
-    "check": "node scripts/check-source.cjs && npm test",
-    "dist:win": "electron-builder --win --x64 --publish never"
+    "check": "node scripts/generate-icons.cjs && node scripts/check-source.cjs && npm test",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "prestart": "node scripts/generate-icons.cjs",
+    "predist:win": "node scripts/generate-icons.cjs"
   },
   "devDependencies": {
     "electron": "45.4.1",
@@ -22,7 +24,7 @@
   "build": {
     "appId": "io.qlink.showcontrol",
     "productName": "QLink",
-    "buildVersion": "0.9.9.2",
+    "buildVersion": "0.9.9.3",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -30,6 +32,7 @@
     "asar": true,
     "files": [
       "app/index.html",
+      "build/navi.png",
       "build/qlink.ico",
       "desktop/**/*.cjs",
       "package.json"
@@ -52,15 +55,18 @@
       ]
     },
     "nsis": {
-      "artifactName": "QLink-Setup-0.9.9.2-${arch}.${ext}",
+      "artifactName": "QLink-Setup-0.9.9.3-${arch}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerIcon": "build/qlink.ico",
+      "uninstallerIcon": "build/qlink.ico",
+      "installerHeaderIcon": "build/qlink.ico"
     },
     "portable": {
-      "artifactName": "QLink-Portable-0.9.9.2-${arch}.${ext}"
+      "artifactName": "QLink-Portable-0.9.9.3-${arch}.${ext}"
     }
   }
 }
