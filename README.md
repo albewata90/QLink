@@ -1,18 +1,18 @@
-# QLink 0.9.9.1 — Electron / Windows
+# QLink 0.9.9.2 — Electron / Windows
 
-Questo progetto mantiene la struttura e le funzionalità HTML di QLink 0.9.9.1, con correzioni mirate alla finestra Visual Output su Electron 45 e rimozione dei pulsanti Preflight/Diagnostics sovrapposti all'interfaccia. Cue, transizioni, waveform, automation, Group, MIDI e motore Visual non vengono riscritti.
+Questa release utilizza il renderer HTML verificato della 0.9.9.1, senza riscriverlo. In Electron applica un piccolo patch separato per GO da tastiera, scelta dei Trigger Marker e regolazione con rotella. Restano inoltre le correzioni mirate alla finestra Visual Output su Electron 45 e rimozione dei pulsanti Preflight/Diagnostics sovrapposti all'interfaccia. Cue, transizioni, waveform, automation, Group, MIDI e motore Visual non vengono riscritti.
 
 ## Installazione e utilizzo (nessuna programmazione manuale)
 
 1. Creare un **repository GitHub** (privato se il sorgente non deve essere pubblico).
 2. Caricare i **contenuti** di questa cartella alla radice del repository, mantenendo anche `.github/workflows/windows-installer.yml`.
 3. Aprire GitHub → **Actions** → **Build QLink Windows** → **Run workflow**. Il workflow parte anche a ogni push su `main`.
-4. A compilazione riuscita, aprire l'esecuzione in Actions → **Artifacts** → scaricare `QLink-Windows-0.9.9.1-x64`.
+4. A compilazione riuscita, aprire l'esecuzione in Actions → **Artifacts** → scaricare `QLink-Windows-0.9.9.2-x64`.
 5. Dentro lo ZIP dell'artifact ci saranno:
-   - `QLink-Setup-0.9.9.1-x64.exe` — installer NSIS di Windows 64 bit;
-   - `QLink-Portable-0.9.9.1-x64.exe` — app portable;
+   - `QLink-Setup-0.9.9.2-x64.exe` — installer NSIS di Windows 64 bit;
+   - `QLink-Portable-0.9.9.2-x64.exe` — app portable;
    - `SHA256SUMS.txt` — checksum per verificare i download.
-6. Per pubblicare automaticamente una Release scaricabile dal repository, creare e inviare il tag `v0.9.9.1`. Occorre permettere a GitHub Actions di scrivere le Releases (impostazione repository, se necessaria).
+6. Per pubblicare automaticamente una Release scaricabile dal repository, creare e inviare il tag `v0.9.9.2`. Occorre permettere a GitHub Actions di scrivere le Releases (impostazione repository, se necessaria).
 
 **Nota:** questo ambiente non ha accesso al registry npm né a un runner Windows, quindi l'eseguibile Electron/NSIS non è stato compilato qui. GitHub Actions lo compilerà sul runner Windows. Non confondere il precedente launcher Edge/Go con questa build.
 
@@ -37,10 +37,10 @@ La finestra Visual Output usa ancora il sistema `window.open('', 'stagecueOutput
 
 ## Compatibilità delle funzioni
 
-- Audio, Visual, Group, Automation, Fade, trigger, MIDI, OSC e waveform: **codice HTML originale invariato**.
+- Audio, Visual, Group, Automation, Fade, trigger, MIDI, OSC e waveform: **HTML di base invariato**. `desktop/renderer-patch.cjs` corregge interazioni specifiche della versione Windows 0.9.9.2.
 - Input di media e ricollegamento: rimangono quelli dell'HTML. L'accesso a cartelle e file va collaudato su Windows con i media reali.
 - Output video: finestra Electron secondaria, senza riscrivere il motore video; richiede test con un vero secondo monitor/proiettore.
-- File dello show: invariato. Il caricamento automatico dei media nella cache Electron non è una nuova funzione della v0.9.9.1.
+- File dello show: invariato. Il caricamento automatico dei media nella cache Electron non è una nuova funzione della v0.9.9.2.
 - Codec: rimangono quelli supportati dalla distribuzione Electron/Chromium. Non è incluso un decoder FFmpeg esterno.
 - MIDI: vengono richiesti i permessi Chromium necessari; OSC WebSocket usa ancora il bridge esterno già previsto nell'HTML.
 - Installer attualmente **non firmato**. Windows SmartScreen potrebbe avvisare; per la distribuzione professionale sarà opportuna una firma del codice.
@@ -59,3 +59,7 @@ La finestra Visual Output usa ancora il sistema `window.open('', 'stagecueOutput
 6. Sospensione/riattivazione display, rimozione monitor e ripresa dopo crash.
 
 Non utilizzare una build non collaudata in uno spettacolo dal vivo.
+
+## Stato funzionale 0.9.9.2
+
+La selezione dei marker ora segue la cue effettivamente visualizzata nella waveform. La rotella regola slider e spinbox, il pan del dock e i trigger marker; ulteriori handle grafici richiedono verifiche dedicate. L'audio incorporato nelle Visual cue con Video Output chiuso resta da correggere (#3). Verificare su Windows prima dell'uso in uno show.

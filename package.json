@@ -3,10 +3,12 @@
   "productName": "QLink",
   "version": "0.9.9",
   "private": true,
-  "description": "QLink show control for Windows (desktop version 0.9.9.1)",
+  "description": "QLink show control for Windows (desktop version 0.9.9.2)",
   "main": "desktop/main.cjs",
   "license": "UNLICENSED",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
@@ -20,8 +22,11 @@
   "build": {
     "appId": "io.qlink.showcontrol",
     "productName": "QLink",
-    "buildVersion": "0.9.9.1",
-    "directories": { "output": "dist", "buildResources": "build" },
+    "buildVersion": "0.9.9.2",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
     "asar": true,
     "files": [
       "app/index.html",
@@ -32,18 +37,30 @@
     "win": {
       "icon": "build/qlink.ico",
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "nsis": {
-      "artifactName": "QLink-Setup-0.9.9.1-${arch}.${ext}",
+      "artifactName": "QLink-Setup-0.9.9.2-${arch}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     },
-    "portable": { "artifactName": "QLink-Portable-0.9.9.1-${arch}.${ext}" }
+    "portable": {
+      "artifactName": "QLink-Portable-0.9.9.2-${arch}.${ext}"
+    }
   }
 }
