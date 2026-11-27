@@ -5,3 +5,6 @@ dist/
 .DS_Store
 .env
 # package-lock.json should be committed once generated online.
+
+# Generated from build/navi.png by scripts/generate-icons.cjs
+build/qlink.ico
