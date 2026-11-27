@@ -6,6 +6,7 @@
   const audioRecords = new Map();
   const haveWave = cue => cue && cue._qlinkWaveDecodedAid === cue.mediaAid;
   const loads = new Map();
+  const failedLoads = new Set();
   const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
   const safeClock = () => ac().currentTime;
   const root = document.createElement('div');
@@ -82,13 +83,14 @@
     const source = visualSource(cue);
     if (!source) {
       const aid = cue.mediaAid;
-      if (aid && !loads.has(aid)) {
+      if (aid && !loads.has(aid) && !failedLoads.has(aid)) {
         const task = Promise.resolve(idbGet(aid))
           .then(bytes => {
-            if (bytes) visualBlobs[aid] = bytes;
-            if (VisualEngine.has(cue)) ensureAudio(cue);
+            if (bytes) {visualBlobs[aid] = bytes;failedLoads.delete(aid);}
+            else failedLoads.add(aid);
+            if (bytes && VisualEngine.has(cue)) ensureAudio(cue);
           })
-          .catch(error => console.warn('QLink Visual source:', error))
+          .catch(error => {failedLoads.add(aid);console.warn('QLink Visual source:', error);})
           .finally(() => loads.delete(aid));
         loads.set(aid, task);
       }
@@ -111,7 +113,7 @@
     media.addEventListener('loadedmetadata',() => {
       if (audioRecords.get(cue.id) !== entry) return;
       const st = visualStart(cue), end = visualEnd(cue);
-      const t = st + Math.max(0,safeClock()-(cue.t0||safeClock()));
+      const t = st + Math.max(0,safeClock()-(Number.isFinite(cue.t0)?cue.t0:safeClock()));
       try { media.currentTime = clamp(t,st,Math.min(end,Math.max(0,media.duration-.02))); }
       catch (_) {}
       requestPlay(entry);
@@ -132,9 +134,14 @@
       const m=entry.media;
       m.muted=!!cue.visualMute;
       const visual=currentVideo(cue);
+      // Keep the cue clock frozen while a Visual is locally paused without
+      // the separate output (the legacy engine has no local video clock).
+      if(entry.userPaused && !visual && entry.pausedClock!==null){
+        const now=safeClock();cue.t0+=Math.max(0,now-entry.pausedClock);entry.pausedClock=now;
+      }
       const st=visualStart(cue),end=visualEnd(cue),span=Math.max(.05,end-st);
       let expected=visual?.readyState>=1?visual.currentTime:
-        st+Math.max(0,safeClock()-(cue.t0||safeClock()));
+        st+Math.max(0,safeClock()-(Number.isFinite(cue.t0)?cue.t0:safeClock()));
       if(cue.visualLoop && end>st)expected=st+(expected-st)%span;
       expected=clamp(expected,st,Math.max(st,end-.01));
       if(cue.visualLoop && m.readyState>=1 && m.currentTime>=end-.02){
@@ -208,7 +215,7 @@
     const display=currentVideo(cue);
     const unpausing=entry.userPaused;
     if(!display) {
-      if(unpausing && entry.pausedClock!==null)cue.t0+=safeClock()-entry.pausedClock;
+      if(unpausing && entry.pausedClock!==null)cue.t0+=Math.max(0,safeClock()-entry.pausedClock);
       entry.userPaused=!unpausing;
       entry.pausedClock=entry.userPaused?safeClock():null;
       if(entry.userPaused)entry.media.pause();else requestPlay(entry);
