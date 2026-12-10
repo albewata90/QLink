@@ -54,7 +54,7 @@ test('Offline renderer must not depend on Video Output for audio decoding', () =
   assert.match(src,/media\.muted = true/);
   assert.match(src,/VisualEngine\.start=function/);
   assert.match(src,/VisualEngine\.stop=function/);
-  assert.match(src,/ensureVisualWave=function/);
+  assert.match(src,/ensureVisualWave\s*=\s*function/);
   assert.match(src,/getVideoWaveform\(bytes,hint\)/);
   assert.match(src,/new Float32Array\(size\)/);
 });
