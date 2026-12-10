@@ -41,6 +41,8 @@ jobs:
         run: npm run check
       - name: Real Electron waveform, cache, Gain, 225 MiB media and responsiveness gate
         run: npm run smoke:visual-waveform
+      - name: Real Electron Projection Surfaces pixel gate (geometry, masks, feather, editor)
+        run: npx --no-install electron tests/electron-surfaces-smoke.cjs
       - name: Production window shutdown with active waveform session
         run: npm run smoke:shutdown
       - name: Build Windows NSIS and portable artifacts
