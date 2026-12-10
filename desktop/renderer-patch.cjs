@@ -1,8 +1,8 @@
-/* QLink 0.9.9.7: small, Electron-only renderer compatibility fixes.
+/* QLink 0.9.9.8: small, Electron-only renderer compatibility fixes.
    The original HTML renderer stays intact and independently checksum-verified. */
 (function () {
   'use strict';
-  const VERSION = '0.9.9.7';
+  const VERSION = '0.9.9.8';
 
   function updateVersion() {
     document.title = 'QLink · v' + VERSION;
@@ -124,12 +124,13 @@
   function stepInput(el, dir, accelerate) {
     const before = Number(el.value);
     if (!Number.isFinite(before)) return;
+    window.QLink097Precision?.refine?.(el);
     const raw = Number(el.step);
     const step = el.step === 'any' || !(raw > 0)
-      ? (el.type === 'range' ? 0.01 : 1) : raw;
+      ? (el.type === 'range' ? 0.01 : 1) : Math.min(raw,1);
     const min = el.min === '' ? -Infinity : Number(el.min);
     const max = el.max === '' ? Infinity : Number(el.max);
-    const next = clamp(before + dir * step * (accelerate ? 10 : 1), min, max);
+    const next = clamp(before + dir * step, min, max);
     if (next === before) return;
     el.value = String(Number(next.toFixed(8)));
     el.dispatchEvent(new Event('input', { bubbles: true }));
