@@ -115,3 +115,11 @@ test('Wheel directly over a trigger marker nudges its timestamp', () => {
   assert.equal(ev.defaultPrevented, true);
   assert.equal(f.waves, 1);
 });
+test('Gain wheel is fine even with Shift, and coarse legacy controls are capped',()=>{
+ const f=fixture();
+ for(const [step,shift,expected] of [['0.5',false,'0.5'],['0.5',true,'0.5'],['5',false,'1'],['5',true,'1']]){
+  const input={type:'range',value:'0',min:'-60',max:'30',step,disabled:false,readOnly:false,dispatchEvent(){}};
+  const ev=event({deltaY:-120,shiftKey:shift,target:{closest(selector){return selector.startsWith('input[')?input:null}}});
+  f.handlers.document.wheel(ev);assert.equal(input.value,expected);
+ }
+});

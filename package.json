@@ -16,7 +16,8 @@
     "dist:win": "electron-builder --win --x64 --publish never",
     "prestart": "node scripts/generate-icons.cjs",
     "predist:win": "node scripts/generate-icons.cjs",
-    "smoke:visual-waveform": "electron tests/electron-waveform-smoke.cjs"
+    "smoke:visual-waveform": "electron tests/electron-waveform-smoke.cjs",
+    "smoke:shutdown": "electron tests/electron-shutdown-smoke.cjs"
   },
   "devDependencies": {
     "electron": "45.4.1",

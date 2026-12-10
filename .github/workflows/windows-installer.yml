@@ -39,8 +39,10 @@ jobs:
           }
       - name: Verify QLink renderer integrity and desktop source
         run: npm run check
-      - name: Real Electron Visual waveform rendering smoke test
+      - name: Real Electron waveform, cache, Gain, 225 MiB media and responsiveness gate
         run: npm run smoke:visual-waveform
+      - name: Production window shutdown with active waveform session
+        run: npm run smoke:shutdown
       - name: Build Windows NSIS and portable artifacts
         if: github.event_name != 'pull_request'
         run: npm run dist:win

@@ -100,7 +100,7 @@ Le correzioni per la riproduzione audio delle Visual senza Video Output (#3) e p
 Automated tests cover MP4/AAC and silent MP4 extraction, background playback synchronization, Pause/Resume, stereo peak caching, error reporting/retry and curve sample shapes. **Physical testing on Windows with a real Video Output and the user's media remains required; CI cannot establish that all display-driver and codec interactions are resolved.**
 
 
-## QLink 0.9.9.8 — waveform Visual, Stop All e granularità
+## QLink 0.9.9.7 — waveform Visual, Stop All e granularità
 
 Release correttiva, **non** versione stabile 1.0.
 
@@ -113,4 +113,4 @@ Lo storico degli show esistenti non è modificato. La v1.0 è riservata alla pri
 
 ## QLink 0.9.9.8 — performance candidate
 
-The Windows installer is gated on unit, native decoder and real Electron performance tests. Visual source recovery is lazy, media are stored as Blobs, waveform peaks persist per media, and analysis is serialized and cancellable. The audio/video playback engine is retained. Physical Windows testing with the user's show is still required; no release is marked stable until that passes.
+The Windows installer is gated on unit, native decoder and real Electron performance tests. Visual source recovery is lazy, media are stored as Blobs, waveform peaks persist per media, and analysis is serialized and cancellable. Existing audio/video transport is retained. Physical Windows testing with the user's show is still required; no release is marked stable until that passes.

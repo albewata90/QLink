@@ -491,7 +491,7 @@
       .finally(()=>{
         if(pendingWaveforms.get(aid)===job)pendingWaveforms.delete(aid);
         const current=visualEditorCue();
-        if(current&&current.mediaAid!==aid&&!locked&&waveformEnabled)ensureVisualWave(current);
+        if(current&&(current.mediaAid!==aid||job.cancelled||generation(aid)!==job.gen)&&!locked&&waveformEnabled)ensureVisualWave(current);
       });
   };
   // One painter only. The existing timeline owns envelopes/markers/playhead;

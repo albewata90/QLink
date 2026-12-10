@@ -139,7 +139,7 @@ function createMainWindow() {
   const waveformOwner=win.webContents.id;
   configureNavigation(win.webContents);
   // Apply the small 0.9.9.8 patch after all original HTML scripts have loaded.
-  // The original renderer remains unchanged and checksum-verified.
+  // The renderer source and its manifest are checksum-verified before packaging.
   win.webContents.on('did-finish-load', () => {
     if (win.isDestroyed() || win.webContents.isDestroyed() || !isApplicationURL(win.webContents.getURL())) return;
     // Install after HTML initialization, preserving native show-control logic.
