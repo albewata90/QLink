@@ -70,41 +70,42 @@ function ffmpegExecutable() {
   return installedPath.replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
 }
 
-async function decodeVideoWaveform(payload, durationHint = 0) {
-  if (!payload || !Number.isInteger(payload.byteLength) ||
-      payload.byteLength < 1 || payload.byteLength > MAX_BYTES) {
-    throw new Error('Video source is empty or exceeds 220 MB waveform limit.');
-  }
-  const decoder = ffmpegExecutable();
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'qlink-wave-'));
-  const filename = path.join(tmp, 'source.media');
-  try {
-    await fs.writeFile(filename, Buffer.from(payload));
-    const args = [
-      '-nostdin', '-hide_banner', '-loglevel', 'error',
-      '-i', filename, '-map', '0:a:0?', '-vn', '-sn', '-dn',
-      '-ac', '2', '-ar', String(SAMPLE_RATE), '-f', 's16le', 'pipe:1'
-    ];
-    const reducer = makeReducer(durationHint);
-    await new Promise((resolve, reject) => {
-      const child = spawn(decoder, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      let stderr = '', done = false;
-      const fail = err => { if (!done) { done = true; reject(err); } };
-      child.stdout.on('data', bytes => reducer.write(bytes));
-      child.stderr.on('data', bytes => { stderr = (stderr + bytes.toString('utf8')).slice(-3000); });
-      child.once('error', fail);
-      child.once('close', code => {
-        if (done) return;
-        done = true;
-        if (code !== 0 && !/does not contain any stream|matches no streams|Output file.*does not contain/i.test(stderr)) {
-          reject(new Error('Video waveform extraction failed: ' + stderr.trim().slice(0, 280)));
-        } else resolve();
-      });
+async function decodeVideoWaveformFile(filename, durationHint = 0) {
+  const decoder=ffmpegExecutable();
+  const args=[
+    '-nostdin','-hide_banner','-loglevel','error',
+    '-i',filename,'-map','0:a:0?','-vn','-sn','-dn',
+    '-ac','2','-ar',String(SAMPLE_RATE),'-f','s16le','pipe:1'
+  ];
+  const reducer=makeReducer(durationHint);
+  await new Promise((resolve,reject)=>{
+    const child=spawn(decoder,args,{windowsHide:true,stdio:['ignore','pipe','pipe']});
+    let stderr='',done=false;
+    const fail=err=>{if(!done){done=true;reject(err);}};
+    child.stdout.on('data',bytes=>reducer.write(bytes));
+    child.stderr.on('data',bytes=>{stderr=(stderr+bytes.toString('utf8')).slice(-3000);});
+    child.once('error',fail);
+    child.once('close',code=>{
+      if(done)return;
+      done=true;
+      if(code!==0 && !/does not contain any stream|matches no streams|Output file.*does not contain/i.test(stderr)){
+        reject(new Error('Video waveform extraction failed: '+stderr.trim().slice(0,280)));
+      }else resolve();
     });
-    return reducer.finish();
-  } finally {
-    await fs.rm(tmp, { recursive: true, force: true }).catch(() => {});
-  }
+  });
+  return reducer.finish();
 }
 
-module.exports = { makeReducer, decodeVideoWaveform, MAX_BYTES, SAMPLE_RATE };
+async function decodeVideoWaveform(payload,durationHint=0) {
+  if(!payload||!Number.isInteger(payload.byteLength)||
+     payload.byteLength<1||payload.byteLength>MAX_BYTES)
+    throw Error('Video source is empty or exceeds 220 MiB legacy IPC limit.');
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'qlink-wave-'));
+  const filename=path.join(dir,'source.media');
+  try{
+    await fs.writeFile(filename,Buffer.from(payload));
+    return await decodeVideoWaveformFile(filename,durationHint);
+  }finally{await fs.rm(dir,{recursive:true,force:true}).catch(()=>{});}
+}
+
+module.exports={makeReducer,decodeVideoWaveform,decodeVideoWaveformFile,MAX_BYTES,SAMPLE_RATE};
