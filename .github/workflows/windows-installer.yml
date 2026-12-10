@@ -39,6 +39,8 @@ jobs:
           }
       - name: Verify QLink renderer integrity and desktop source
         run: npm run check
+      - name: Real Electron Visual waveform rendering smoke test
+        run: npm run smoke:visual-waveform
       - name: Build Windows NSIS and portable artifacts
         if: github.event_name != 'pull_request'
         run: npm run dist:win
