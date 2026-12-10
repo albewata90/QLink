@@ -7198,9 +7198,70 @@ function surfacePattern(){const w=VisualEngine.window;if(!w||w.closed)return;con
 function openSurfaceEditor(selectedId,setSelected){if(locked){msg('Exit Show mode to edit Surfaces.');return}
  const surfaces=getSurfaces();let s=surfaces.find(x=>x.id===selectedId)||surfaces[0];currentSurface=s.id;setSelected?.(s.id);
  const sidebar=surfaces.map(v=>`<button data-q88-select="${esc(v.id)}" class="${v.id===s.id?'active':''}"><b>${esc(v.name)}</b><span>${v.locked?'Locked':'Editable'}</span></button>`).join('');
- const html=`<div class="q88-surface-editor"><h2>Projection Surfaces</h2><p class="q88-mapping-hint">All surfaces share one projector. Select one screen, then drag corners, move inside or rotate outside a corner. Lock calibrated screens.</p><div class="q88-surface-selector">${sidebar}</div><div class="q88-surface-options"><input type="text" id="q88-surface-name" value="${esc(s.name)}" aria-label="Surface name"><label class="q88-map-check"><input type="checkbox" id="q88-surface-lock" ${s.locked?'checked':''}> Lock Mapping</label><button id="q88-surface-new">＋ New</button><button id="q88-surface-copy">Duplicate</button><button id="q88-surface-delete" ${surfaces.length===1?'disabled':''}>Delete</button></div><div class="q88-mapping-viewport"><div id="q88-surface-stage" class="q88-mapping-stage"></div></div><p class="q88-mapping-hint">Move: drag inside a surface · Keystone: drag one corner · Rotate: ↻ outside a corner · Shift while rotating: snap to 15°</p><div id="q88-surface-controls">${genericControls(s)}</div><section class="qmask-panel"><h3>Surface Masks</h3><p class="q88-mapping-hint">Masks affect every cue assigned to this Surface. Coordinates follow the Surface before projection mapping.</p><div id="qmask-list"></div><div class="q88-surface-options"><button id="qmask-add-rectangle">＋ Rectangle</button><button id="qmask-add-ellipse">＋ Ellipse</button><button id="qmask-add-polygon">＋ Polygon</button></div><div id="qmask-editor"></div></section><details class="q88-map-advanced"><summary>Advanced · precise coordinates and calibration</summary><div class="ins-body"><div id="q88-surface-coordinates"></div><div class="q88-surface-options"><button id="q88-surface-reset">Reset geometry</button><button id="q88-surface-export">Export Mapping</button><button id="q88-surface-import">Import Mapping</button></div></div></details><div class="q88-surface-options"><button id="q88-test-pattern">${testPattern?'Hide':'Show'} Test Pattern</button><button id="q88-surface-close">Done</button></div></div>`;
+ const html=`<div class="q88-surface-editor"><h2>Projection Surfaces</h2><p class="q88-mapping-hint">All surfaces share one projector. Select one screen, then drag corners, move inside or rotate outside a corner. Lock calibrated screens.</p><div class="q88-surface-selector">${sidebar}</div><div class="q88-surface-options"><input type="text" id="q88-surface-name" value="${esc(s.name)}" aria-label="Surface name"><label class="q88-map-check"><input type="checkbox" id="q88-surface-lock" ${s.locked?'checked':''}> Lock Mapping</label><button id="q88-surface-new">＋ New</button><button id="q88-surface-copy">Duplicate</button><button id="q88-surface-delete" ${surfaces.length===1?'disabled':''}>Delete</button></div><div class="q88-mapping-viewport"><div id="q88-surface-stage" class="q88-mapping-stage"></div></div><p class="q88-mapping-hint">Move: drag inside a surface · Keystone: drag one corner · Rotate: ↻ outside a corner · Shift while rotating: snap to 15°</p><div id="q88-surface-controls">${genericControls(s)}</div><section class="qmask-panel"><h3>Surface Masks</h3><p class="q88-mapping-hint">Masks affect every cue assigned to this Surface. Coordinates follow the Surface before projection mapping. Drag a mask in the main editor to move it; drag its yellow handle to resize it.</p><div id="qmask-list"></div><div class="q88-surface-options"><button id="qmask-add-rectangle">＋ Rectangle</button><button id="qmask-add-ellipse">＋ Ellipse</button><button id="qmask-add-polygon">＋ Polygon</button></div><div id="qmask-editor"></div></section><details class="q88-map-advanced"><summary>Advanced · precise coordinates and calibration</summary><div class="ins-body"><div id="q88-surface-coordinates"></div><div class="q88-surface-options"><button id="q88-surface-reset">Reset geometry</button><button id="q88-surface-export">Export Mapping</button><button id="q88-surface-import">Import Mapping</button></div></div></details><div class="q88-surface-options"><button id="q88-test-pattern">${testPattern?'Hide':'Show'} Test Pattern</button><button id="q88-surface-close">Done</button></div></div>`;
  dlg(html);const root=$('.q88-surface-editor'),stage=$('#q88-surface-stage');
- const qmaskList=()=>{const list=root.querySelector('#qmask-list'),ed=root.querySelector('#qmask-editor');if(!list||!ed)return;
+ // The mask overlay belongs to the physical Surface editor, not the cue warper.
+ let maskOverlay=null,maskDrag=null;
+ const maskPoints=m=>{
+  if(m.type!=='ellipse')return m.points||[];
+  const [x,y]=m.center||[.5,.5],rx=m.rx||.25,ry=m.ry||.25,a=(m.rotation||0)*Math.PI/180;
+  return Array.from({length:64},(_,i)=>{const t=2*Math.PI*i/64,u=rx*Math.cos(t),v=ry*Math.sin(t);return [x+u*Math.cos(a)-v*Math.sin(a)*.5625,y+u*Math.sin(a)/.5625+v*Math.cos(a)]});
+ };
+ const mapMaskPoint=p=>projectWarpPoint(s.quad,p[0],p[1]);
+ function maskLocalPoint(e){
+  const r=stage.getBoundingClientRect(),target=[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];
+  let u=.5,v=.5;
+  for(let i=0;i<12;i++){const p=mapMaskPoint([u,v]),a=mapMaskPoint([u+.0001,v]),b=mapMaskPoint([u,v+.0001]),dx=target[0]-p[0],dy=target[1]-p[1],j00=(a[0]-p[0])/.0001,j10=(a[1]-p[1])/.0001,j01=(b[0]-p[0])/.0001,j11=(b[1]-p[1])/.0001,det=j00*j11-j10*j01;if(Math.abs(det)<1e-8)break;u+=(dx*j11-dy*j01)/det;v+=(dy*j00-dx*j10)/det;if(Math.abs(dx)+Math.abs(dy)<.00001)break;}
+  return [clamp(u,0,1),clamp(v,0,1)];
+ }
+ function paintMaskOverlay(){
+  if(!maskOverlay||!maskOverlay.isConnected)return;
+  maskOverlay.innerHTML='';
+  const active=Number(root.dataset.qmaskSelected||0);
+  (s.masks||[]).forEach((m,i)=>{
+   const pts=maskPoints(m);if(!pts.length)return;
+   const projected=pts.map(mapMaskPoint);
+   const p=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+   p.setAttribute('points',projected.map(v=>v[0]*1000+','+v[1]*562.5).join(' '));
+   p.setAttribute('fill',m.mode==='include'?'#38cf8733':'#f39b4733');p.setAttribute('stroke',i===active?'#ffe08a':'#f39b47');
+   p.setAttribute('stroke-width',i===active?'3':'1.5');p.setAttribute('stroke-dasharray',m.enabled?'none':'6 5');
+   p.style.pointerEvents=s.locked?'none':'all';p.style.cursor=s.locked?'default':'move';p.dataset.maskMove=String(i);maskOverlay.append(p);
+   if(i!==active||s.locked)return;
+   const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),handle=mapMaskPoint([Math.max(...xs),Math.max(...ys)]);
+   const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx',handle[0]*1000);c.setAttribute('cy',handle[1]*562.5);c.setAttribute('r','9');c.setAttribute('fill','#ffe08a');c.setAttribute('stroke','#182432');c.setAttribute('stroke-width','2');c.dataset.maskResize=String(i);c.style.pointerEvents='all';c.style.cursor='nwse-resize';maskOverlay.append(c);
+  });
+ }
+ function installMaskOverlay(){
+  maskOverlay=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  maskOverlay.id='q88-mask-overlay';maskOverlay.setAttribute('viewBox','0 0 1000 562.5');maskOverlay.setAttribute('preserveAspectRatio','none');
+  maskOverlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:8;pointer-events:none;overflow:visible;touch-action:none';
+  stage.append(maskOverlay);
+  maskOverlay.addEventListener('pointerdown',e=>{
+   const move=e.target.dataset.maskMove,resize=e.target.dataset.maskResize;if(s.locked||(move===undefined&&resize===undefined))return;
+   e.stopImmediatePropagation();e.preventDefault();
+   const i=Number(move??resize),m=s.masks[i],pts=maskPoints(m);if(!m||!pts.length)return;
+   root.dataset.qmaskSelected=String(i);maskDrag={i,resize:resize!==undefined,start:maskLocalPoint(e),original:copy(m),box:[Math.min(...pts.map(p=>p[0])),Math.min(...pts.map(p=>p[1])),Math.max(...pts.map(p=>p[0])),Math.max(...pts.map(p=>p[1]))]};
+   maskOverlay.setPointerCapture(e.pointerId);paintMaskOverlay();
+  },true);
+  maskOverlay.addEventListener('pointermove',e=>{
+   if(!maskDrag||s.locked)return;e.stopImmediatePropagation();e.preventDefault();
+   const d=maskDrag,m=s.masks[d.i],o=d.original,p=maskLocalPoint(e),dx=p[0]-d.start[0],dy=p[1]-d.start[1],[x0,y0,x1,y1]=d.box;
+   if(d.resize){
+    let sx=clamp(1+dx/Math.max(.01,x1-x0),.02,Math.max(.02,(1-x0)/Math.max(.01,x1-x0))),sy=clamp(1+dy/Math.max(.01,y1-y0),.02,Math.max(.02,(1-y0)/Math.max(.01,y1-y0)));
+    if(e.shiftKey)sx=sy=Math.min(sx,sy);
+    if(m.type==='ellipse'){const c=o.center||[.5,.5];m.center=[clamp(x0+(c[0]-x0)*sx,0,1),clamp(y0+(c[1]-y0)*sy,0,1)];m.rx=clamp((o.rx||.25)*sx,.005,1);m.ry=clamp((o.ry||.25)*sy,.005,1);}
+    else m.points=o.points.map(([x,y])=>[clamp(x0+(x-x0)*sx,0,1),clamp(y0+(y-y0)*sy,0,1)]);
+   }else{
+    const tx=clamp(dx,-x0,1-x1),ty=clamp(dy,-y0,1-y1);
+    if(m.type==='ellipse'){const c=o.center||[.5,.5];m.center=[clamp(c[0]+tx,0,1),clamp(c[1]+ty,0,1)];}
+    else m.points=o.points.map(([x,y])=>[clamp(x+tx,0,1),clamp(y+ty,0,1)]);
+   }
+   paintMaskOverlay();VisualEngine.project();
+  });
+  const done=e=>{if(!maskDrag)return;maskDrag=null;e.stopImmediatePropagation();save();qmaskList();};
+  maskOverlay.addEventListener('pointerup',done);maskOverlay.addEventListener('pointercancel',done);
+ }
+ const qmaskList=()=>{paintMaskOverlay();const list=root.querySelector('#qmask-list'),ed=root.querySelector('#qmask-editor');if(!list||!ed)return;
   s.masks=s.masks||[];
   list.innerHTML=s.masks.map((m,i)=>'<div class="qmask-row"><label><input type="checkbox" data-qmask-enable="'+i+'" '+(m.enabled?'checked':'')+'> Mask '+(i+1)+'</label><select data-qmask-mode="'+i+'"><option value="subtract" '+(m.mode==='subtract'?'selected':'')+'>Subtract</option><option value="include" '+(m.mode==='include'?'selected':'')+'>Include</option></select><label>Feather % <input type="number" min="0" max="20" step=".1" data-qmask-feather="'+i+'" value="'+m.feather+'"></label><button data-qmask-edit="'+i+'">Edit</button><button data-qmask-delete="'+i+'">×</button></div>').join('');
   const idx=Number(root.dataset.qmaskSelected||0),m=s.masks[idx];if(!m){ed.innerHTML='';return;}
@@ -7225,22 +7286,22 @@ function openSurfaceEditor(selectedId,setSelected){if(locked){msg('Exit Show mod
     if(d.handle==='center'){m.center=[clamp01(d.center[0]+(x-d.start[0])/1000),clamp01(d.center[1]+(y-d.start[1])/562.5)]}
     else if(d.handle==='rotate'){m.rotation=Math.round((Math.atan2(dy,dx)+Math.PI/2)*180/Math.PI*10)/10}
     else {const horizontal=d.handle==='right'||d.handle==='left',v=Math.max(.005,Math.abs(horizontal?lx/1000:ly/562.5));if(horizontal){m.rx=v;if(e.shiftKey)m.ry=Math.max(.005,d.ry*v/d.rx)}else{m.ry=v;if(e.shiftKey)m.rx=Math.max(.005,d.rx*v/d.ry)}}
-    drawEllipse();VisualEngine.project()};
+    drawEllipse();paintMaskOverlay();VisualEngine.project()};
    svg.onpointerup=()=>{if(dragging){dragging=null;save()}};
-   ed.querySelectorAll('[data-qmask-param]').forEach(n=>n.onchange=()=>{if(s.locked)return;const v=Number(n.value);if(!Number.isFinite(v))return;switch(n.dataset.qmaskParam){case 'X':m.center[0]=clamp01(v/100);break;case 'Y':m.center[1]=clamp01(v/100);break;case 'Width':m.rx=Math.max(.005,Math.min(1,v/200));break;case 'Height':m.ry=Math.max(.005,Math.min(1,v/200));break;case 'Rotation':m.rotation=v;break}drawEllipse();VisualEngine.project();save()});
+   ed.querySelectorAll('[data-qmask-param]').forEach(n=>n.onchange=()=>{if(s.locked)return;const v=Number(n.value);if(!Number.isFinite(v))return;switch(n.dataset.qmaskParam){case 'X':m.center[0]=clamp01(v/100);break;case 'Y':m.center[1]=clamp01(v/100);break;case 'Width':m.rx=Math.max(.005,Math.min(1,v/200));break;case 'Height':m.ry=Math.max(.005,Math.min(1,v/200));break;case 'Rotation':m.rotation=v;break}drawEllipse();paintMaskOverlay();VisualEngine.project();save()});
    drawEllipse();return;
   }
   ed.innerHTML='<p class="q88-mapping-hint">Drag vertices. Double-click a polygon edge to add a vertex.</p><svg id="qmask-preview" viewBox="0 0 1000 562.5" preserveAspectRatio="none"><rect width="1000" height="562.5" fill="#102234"/><path d="'+m.points.map((p,i)=>(i?'L':'M')+(p[0]*1000)+' '+(p[1]*562.5)).join(' ')+' Z" fill="#39c5f433" stroke="#4ee8ff" stroke-width="3"/>'+m.points.map((p,i)=>'<circle data-qmask-vertex="'+i+'" cx="'+(p[0]*1000)+'" cy="'+(p[1]*562.5)+'" r="9" fill="white" stroke="#168bb3" stroke-width="3"/>').join('')+'</svg><div class="q88-surface-options"><button id="qmask-remove-point" '+(m.points.length<=3?'disabled':'')+'>Remove last vertex</button></div>';
   const svg=ed.querySelector('svg');let drag=-1;
   const coord=e=>{const r=svg.getBoundingClientRect();return [clamp01((e.clientX-r.left)/r.width),clamp01((e.clientY-r.top)/r.height)]};
   svg.onpointerdown=e=>{const v=e.target.closest('[data-qmask-vertex]');if(!v||s.locked)return;drag=+v.dataset.qmaskVertex;svg.setPointerCapture(e.pointerId)};
-  svg.onpointermove=e=>{if(drag<0)return;m.points[drag]=coord(e);const v=svg.querySelector('[data-qmask-vertex="'+drag+'"]');v.setAttribute('cx',m.points[drag][0]*1000);v.setAttribute('cy',m.points[drag][1]*562.5);svg.querySelector('path').setAttribute('d',m.points.map((p,i)=>(i?'L':'M')+(p[0]*1000)+' '+(p[1]*562.5)).join(' ')+' Z');VisualEngine.project()};
+  svg.onpointermove=e=>{if(drag<0)return;m.points[drag]=coord(e);const v=svg.querySelector('[data-qmask-vertex="'+drag+'"]');v.setAttribute('cx',m.points[drag][0]*1000);v.setAttribute('cy',m.points[drag][1]*562.5);svg.querySelector('path').setAttribute('d',m.points.map((p,i)=>(i?'L':'M')+(p[0]*1000)+' '+(p[1]*562.5)).join(' ')+' Z');paintMaskOverlay();VisualEngine.project()};
   svg.onpointerup=()=>{if(drag>=0){drag=-1;save()}};
   svg.ondblclick=e=>{if(m.type!=='polygon'||s.locked||m.points.length>=32)return;const p=coord(e);let best=0,dist=Infinity;for(let i=0;i<m.points.length;i++){const a=m.points[i],b=m.points[(i+1)%m.points.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1))),d=(p[0]-a[0]-t*dx)**2+(p[1]-a[1]-t*dy)**2;if(d<dist){dist=d;best=i}}m.points.splice(best+1,0,p);save();qmaskList();VisualEngine.project()};
  };
  const renderCoords=()=>{const active=getSurfaces().find(v=>v.id===currentSurface)||getSurfaces()[0];const target=$('#q88-surface-coordinates');if(!target)return;target.innerHTML=active.quad.map((p,i)=>`<label class="q88-map-field"><span>Corner ${i+1}</span><input type="number" data-q88-surface-corner="${i}" data-q88-surface-axis="0" min="-200" max="300" step=".1" value="${(p[0]*100).toFixed(1)}" style="width:76px"> X% <input type="number" data-q88-surface-corner="${i}" data-q88-surface-axis="1" min="-200" max="300" step=".1" value="${(p[1]*100).toFixed(1)}" style="width:76px"> Y%</label>`).join('')};
- const draw=()=>{VisualEngine.project();if(testPattern)surfacePattern();renderCoords()};
- const repaint=mountGeometry(stage,()=>({active:s,all:getSurfaces(),select:id=>openSurfaceEditor(id,setSelected)}),draw,()=>{save();draw()});renderCoords();
+ const draw=()=>{paintMaskOverlay();VisualEngine.project();if(testPattern)surfacePattern();renderCoords()};
+ const repaint=mountGeometry(stage,()=>({active:s,all:getSurfaces(),select:id=>openSurfaceEditor(id,setSelected)}),draw,()=>{save();draw()});installMaskOverlay();renderCoords();
  hookControls($('#q88-surface-controls'),()=>s,()=>{repaint();draw()});
  qmaskList();
  root.addEventListener('click',e=>{const b=e.target.closest('[id^="qmask-"],[data-qmask-edit],[data-qmask-delete]');if(!b)return;
@@ -7250,7 +7311,7 @@ function openSurfaceEditor(selectedId,setSelected){if(locked){msg('Exit Show mod
   if(b.dataset.qmaskDelete!==undefined){s.masks.splice(+b.dataset.qmaskDelete,1);root.dataset.qmaskSelected='0';save();qmaskList();VisualEngine.project();return}
   if(id==='qmask-remove-point'){const m=s.masks[+(root.dataset.qmaskSelected||0)];if(m?.points.length>3){m.points.pop();save();qmaskList();VisualEngine.project()}return}
  });
- root.addEventListener('change',e=>{const t=e.target;if(!t.matches('[data-qmask-enable],[data-qmask-mode],[data-qmask-feather]'))return;if(s.locked)return;const i=+(t.dataset.qmaskEnable??t.dataset.qmaskMode??t.dataset.qmaskFeather),m=s.masks[i];if(!m)return;if(t.dataset.qmaskEnable!==undefined)m.enabled=t.checked;else if(t.dataset.qmaskMode!==undefined)m.mode=t.value;else m.feather=Math.max(0,Math.min(20,+t.value||0));save();VisualEngine.project()});
+ root.addEventListener('change',e=>{const t=e.target;if(!t.matches('[data-qmask-enable],[data-qmask-mode],[data-qmask-feather]'))return;if(s.locked)return;const i=+(t.dataset.qmaskEnable??t.dataset.qmaskMode??t.dataset.qmaskFeather),m=s.masks[i];if(!m)return;if(t.dataset.qmaskEnable!==undefined)m.enabled=t.checked;else if(t.dataset.qmaskMode!==undefined)m.mode=t.value;else m.feather=Math.round(Math.max(0,Math.min(20,+t.value||0))*10)/10;paintMaskOverlay();save();VisualEngine.project()});
  root.addEventListener('click',e=>{const select=e.target.closest('[data-q88-select]');if(select)return openSurfaceEditor(select.dataset.q88Select,setSelected);
   const id=e.target.id;if(!id)return;
   if(id==='q88-surface-new'||id==='q88-surface-copy'){if(getSurfaces().length>=32)return msg('Maximum 32 Surfaces');
@@ -7265,7 +7326,7 @@ function openSurfaceEditor(selectedId,setSelected){if(locked){msg('Exit Show mod
   else if(id==='q88-surface-close'){testPattern=false;surfacePattern();dlgClose();VisualEngine.project()}
  });
  root.addEventListener('change',e=>{if(e.target.id==='q88-surface-name'){s.name=e.target.value.trim().slice(0,80)||s.name;save();const title=root.querySelector('[data-q88-select="'+s.id+'"] b');if(title)title.textContent=s.name;repaint();draw()}
- else if(e.target.id==='q88-surface-lock'){s.locked=e.target.checked;save();repaint();}
+ else if(e.target.id==='q88-surface-lock'){s.locked=e.target.checked;save();repaint();paintMaskOverlay();}
  else if(e.target.dataset.q88SurfaceCorner!==undefined){if(s.locked)return;const i=Number(e.target.dataset.q88SurfaceCorner),axis=Number(e.target.dataset.q88SurfaceAxis);s.quad[i][axis]=geoLimit(Number(e.target.value)/100);save();repaint();draw();}
  });
 }
