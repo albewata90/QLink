@@ -121,7 +121,9 @@ function createMainWindow() {
     minHeight: 620,
     show: false,
     backgroundColor: '#080c10',
-    icon: path.join(__dirname, '..', 'build', 'qlink.ico'),
+    // Windows controls the native titlebar position; its icon artwork alone
+    // is inset by a couple of pixels, without affecting window buttons.
+    icon: path.join(__dirname, '..', 'build', 'qlink-titlebar.ico'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
