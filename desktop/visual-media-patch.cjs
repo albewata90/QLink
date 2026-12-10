@@ -440,6 +440,83 @@
       .finally(()=>pendingWaveforms.delete(aid));
     pendingWaveforms.set(aid,task);
   };
+  // Paint directly from the decoded PCM envelope AFTER the legacy timeline.
+  // Some older render paths use fake AudioBuffers and silently omit peaks;
+  // this path needs only our four arrays and the visible canvas geometry.
+  function paintVerifiedVisualPeaks(cue) {
+    const pk=cue?._wavePaintProxy?.pk || cue?._wavePeaks?.pk;
+    const cv=document.getElementById('visual-timeline-canvas');
+    if(!pk?.n||!cv||cv.hidden)return;
+    const W=cv.clientWidth,H=cv.clientHeight;
+    if(W<1||H<1)return;
+    const g=cv.getContext('2d');
+    if(!g)return;
+    const r=window.devicePixelRatio||1;
+    const geom=visualTimelineGeometry(cue,W,H);
+    const v0=geom.v0,range=geom.vw;
+    const duration=Math.max(.01,Number(cue._waveBuffer?.duration)||0);
+    g.save();
+    g.setTransform(r,0,0,r,0,0);
+    g.globalAlpha=.72;
+    const room=Math.max(9,H*.15);
+    for(let ch=0;ch<2;ch++) {
+      const min=ch?pk.rightMin:pk.leftMin,max=ch?pk.rightMax:pk.leftMax;
+      const mid=ch?H*.74:H*.28;
+      g.fillStyle=ch?'#68d7b4':'#65bff2';
+      for(let x=0;x<W;x++){
+        const t=v0+range*(x/W);
+        if(t<0||t>=duration)continue;
+        const index=Math.max(0,Math.min(pk.n-1,Math.floor(t/duration*pk.n)));
+        const hi=Math.max(-1,Math.min(1,max[index]||0));
+        const lo=Math.max(-1,Math.min(1,min[index]||0));
+        g.fillRect(x,mid-hi*room,1,Math.max(1,(hi-lo)*room));
+      }
+    }
+    g.globalAlpha=1;
+    g.fillStyle='#c9e6f3';g.font='10px Segoe UI,sans-serif';
+    g.fillText('L',W-15,H*.28-room-3);
+    g.fillText('R',W-15,H*.74-room-3);
+    g.restore();
+  }
+
+  function showWaveformDiagnostic(cue) {
+    const pane=document.getElementById('visual-timeline');
+    if(!pane||pane.hidden||!cue||cue.mediaKind!=='video')return;
+    let status=document.getElementById('qlink-wave-diagnostic');
+    if(!status){
+      status=document.createElement('div');
+      status.id='qlink-wave-diagnostic';
+      status.style.cssText='display:flex;align-items:center;gap:8px;min-height:20px;'+
+        'font:11px Segoe UI,sans-serif;color:#acc7db;padding:2px 6px';
+      pane.append(status);
+    }
+    const error=cue._waveErrorMessage;
+    const peaks=cue._wavePaintProxy?.pk;
+    const progress=waveformProgress.get(cue.mediaAid);
+    let message='';
+    if(error)message='Waveform non disponibile: '+error;
+    else if(cue._waveNoAudio)message='Video senza traccia audio';
+    else if(peaks?.n)message='Waveform stereo pronta · '+peaks.n+' campioni grafici';
+    else if(Number.isFinite(progress))message='Analisi waveform video · '+progress+'%';
+    else message='Analisi audio del video in corso…';
+    const old=status.querySelector('[data-qlink-wave-status]');
+    if(!old){
+      const label=document.createElement('span');
+      label.dataset.qlinkWaveStatus='1';label.textContent=message;
+      label.setAttribute('data-qlink-wave-status','1');status.append(label);
+    }else if(old.textContent!==message)old.textContent=message;
+    let retry=status.querySelector('[data-qlink-wave-retry]');
+    if(error&&!retry){
+      retry=document.createElement('button');retry.type='button';
+      retry.dataset.qlinkWaveRetry='1';
+      retry.setAttribute('data-qlink-wave-retry','1');
+      retry.textContent='Riprova waveform';
+      retry.style.cssText='font-size:11px;padding:2px 6px;border-radius:4px;'+
+        'border:1px solid #547690;background:#123042;color:#e5f6ff;cursor:pointer';
+      retry.onclick=()=>window.QLinkVisualMediaFix?.retryWaveform(cue);
+      status.append(retry);
+    }else if(!error&&retry)retry.remove();
+  }
   const previousRenderTimeline=renderVisualTimeline;
   renderVisualTimeline=function(...args){
     // The original timeline used the projector video as its playhead source.
@@ -459,6 +536,10 @@
       if(player && typeof previousMediaFor==='function')VisualEngine.mediaFor=previousMediaFor;
     }
     const cue=visualEditorCue();
+    if(cue?.type==='visual'&&cue.mediaKind==='video'&&!locked) {
+      paintVerifiedVisualPeaks(cue);
+      showWaveformDiagnostic(cue);
+    }
     if((cue?._waveNoAudio || cue?._waveError)&&cue.mediaKind==='video'&&!locked){
       const cv=document.getElementById('visual-timeline-canvas');
       if(cv&&!cv.hidden) {
