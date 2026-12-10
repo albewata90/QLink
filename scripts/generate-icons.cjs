@@ -81,7 +81,7 @@ function makeBitmapIcon(src, n, insetLeft = 0) {
         continue;
       }
       const x0 = (x-insetLeft)*radius, y0 = (y-insetTop)*radius;
-      const x1 = (x + 1) * radius, y1 = (y + 1) * radius;
+      const x1 = (x + 1 - insetLeft) * radius, y1 = (y + 1 - insetTop) * radius;
       let alpha = 0, r = 0, g = 0, b = 0, area = 0;
       for (let sy = Math.floor(y0); sy < Math.ceil(y1); sy++) {
         for (let sx = Math.floor(x0); sx < Math.ceil(x1); sx++) {
