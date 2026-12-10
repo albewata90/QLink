@@ -52,12 +52,23 @@ function fixture() {
     tick() {}, refresh() {}, project() {}
   };
   let waveformDraws = 0;
+  const waveformData = {
+    duration: 10, hasAudio: true,
+    bins: [[-.4, .4, -.7, .7], [-.2, .2, -.3, .3]]
+  };
+  const upload = { started:0, appended:0 };
+  const timers = [];
   const window = {
     qlinkDesktop: {
-      getVideoWaveform: async () => ({
-        duration: 10, hasAudio: true,
-        bins: [[-.4, .4, -.7, .7], [-.2, .2, -.3, .3]]
-      })
+      beginVideoWaveform: async size => {upload.started=size;return {token:'test-token',chunkSize:16};},
+      appendVideoWaveform: async (token,offset,chunk) => {
+        assert.equal(token,'test-token');
+        assert.equal(offset,upload.appended);
+        upload.appended+=chunk.byteLength;
+        return upload.appended;
+      },
+      finishVideoWaveform: async () => waveformData,
+      cancelVideoWaveform: async () => {}
     }
   };
   const env = {
@@ -76,7 +87,11 @@ function fixture() {
     drawShowWave() {}, updateMonitor() {}, findTransportCue() { return cue; },
     pauseTrack() {},
     routeVisualAudio(c, m) {
-      const gain = { gain: { value: 1 } };
+      const gain = { gain: { value: 1, events: [],
+        cancelScheduledValues(time) { this.events.push(['cancel',time]); },
+        setValueAtTime(value,time) { this.value=value;this.events.push(['set',value,time]); },
+        linearRampToValueAtTime(value,time) { this.events.push(['ramp',value,time]); }
+      } };
       routes.set(m, {
         source: { disconnect() {} }, gain, pan: { disconnect() {} }
       });
@@ -84,12 +99,24 @@ function fixture() {
     },
     getComputedStyle(node) { return { opacity: node.style?.opacity ?? '1' }; },
     console: { warn() {} },
+    setTimeout(fn) {const t={fn};timers.push(t);return t;},
+    clearTimeout(id) {const index=timers.indexOf(id);if(index>=0)timers.splice(index,1);},
+    performance: { now() {return clock.currentTime*1000;} },
     Blob
   };
   vm.runInNewContext(code, env, { filename: 'visual-media-patch.cjs' });
-  return { cue, env, engine, media, records, routes, window, clock,
+  return { cue, env, engine, media, records, routes, window, clock, upload, timers,
            get waveformDraws() { return waveformDraws; }, FakeMedia };
 }
+
+test('Waveform loads source in multiple small IPC chunks',async()=>{
+  const f=fixture();
+  f.engine.start(f.cue);
+  await new Promise(setImmediate);
+  assert.equal(f.upload.started,32);
+  assert.equal(f.upload.appended,32);
+  assert.equal(f.cue._wavePaintProxy.pk.n,2);
+});
 
 test('Visual audio is audible with no output popup and waveform peaks are extracted', async () => {
   const f = fixture();
@@ -120,13 +147,21 @@ test('Opening the projector never creates a duplicate audio route', async () => 
   assert.equal(f.routes.get(projector), f.routes.get(f.media[0]));
 });
 
-test('Stop All immediately tears down the independent sound source', async () => {
+test('Stop All schedules a 0.5-second fade before tearing down the Visual audio source', async () => {
   const f = fixture();
   f.engine.start(f.cue);
-  await Promise.resolve();
-  f.engine.stop(null, true);
-  assert.equal(f.window.QLinkVisualMediaFix.status().audioPlayers, 0);
-  assert.equal(f.media[0].paused, true);
+  await new Promise(setImmediate);
+  const audio=f.media[0],gain=f.routes.get(audio).gain.gain;
+  f.engine.stop(null,true);
+  assert.equal(f.window.QLinkVisualMediaFix.status().audioPlayers,1,'audio must survive during fade');
+  assert.equal(audio.paused,false,'no immediate cut');
+  const end=gain.events.find(x=>x[0]==='ramp');
+  assert.ok(end,'Web Audio fade must be scheduled');
+  assert.equal(end[1],0);
+  assert.ok(Math.abs(end[2]-f.clock.currentTime-.5)<.001);
+  for(const timer of [...f.timers])timer.fn();
+  assert.equal(f.window.QLinkVisualMediaFix.status().audioPlayers,0);
+  assert.equal(audio.paused,true);
 });
 
 test('Pause/Resume without Video Output controls the independent audio', async () => {
@@ -194,12 +229,12 @@ test('Stereo peaks are cached for editor and legacy waveform paint paths', async
 
 test('Wave decoder errors are shown with a useful diagnostic and can be retried', async () => {
   const f=fixture();
-  f.window.qlinkDesktop.getVideoWaveform=async()=>{throw Error('Decoder unavailable')};
+  f.window.qlinkDesktop.finishVideoWaveform=async()=>{throw Error('Decoder unavailable')};
   f.engine.start(f.cue);
   await new Promise(setImmediate);
   assert.equal(f.cue._waveError,true);
   assert.match(f.cue._waveErrorMessage,/Decoder unavailable/);
-  f.window.qlinkDesktop.getVideoWaveform=async()=>({
+  f.window.qlinkDesktop.finishVideoWaveform=async()=>({
     duration:10,hasAudio:true,bins:[[-.2,.2,-.1,.1]]
   });
   f.window.QLinkVisualMediaFix.retryWaveform(f.cue);
