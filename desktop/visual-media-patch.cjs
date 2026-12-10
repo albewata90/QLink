@@ -148,6 +148,13 @@
       const active = VisualEngine.has(cue), outgoing = stillOutgoing(cue);
       if (!active && !outgoing) { removeAudio(id); continue; }
       const m = entry.media, now = safeClock();
+      // Advance the cue's transport origin during local Pause so automatic
+      // follow/stop never runs ahead of a paused video without an output.
+      if (entry.userPaused && entry.pausedClock !== null) {
+        cue.t0 += Math.max(0,now-entry.pausedClock);
+        entry.pausedClock = now;
+        entry.lastCueT0 = cue.t0;
+      }
       m.muted = !!cue.visualMute;
       const st = visualStart(cue), end = visualEnd(cue);
       const span = Math.max(.05, end - st);
@@ -315,7 +322,7 @@
     if (bytes instanceof Blob) bytes = await bytes.arrayBuffer();
     if (ArrayBuffer.isView(bytes))
       bytes = bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
-    if (!(bytes instanceof ArrayBuffer))
+    if (Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]')
       throw Error('Video source is not an ArrayBuffer');
     if (!window.qlinkDesktop?.getVideoWaveform)
       throw Error('Desktop waveform decoder is unavailable');
