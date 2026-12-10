@@ -98,3 +98,15 @@ Le correzioni per la riproduzione audio delle Visual senza Video Output (#3) e p
 - **Windows distribution:** builds run only after successful tests on the main branch and publish installer, portable executable and SHA256 checksums in GitHub **Releases**. GitHub Actions artifact storage is full, so Releases bypasses that artifact quota and avoids duplicate PR packaging.
 
 Automated tests cover MP4/AAC and silent MP4 extraction, background playback synchronization, Pause/Resume, stereo peak caching, error reporting/retry and curve sample shapes. **Physical testing on Windows with a real Video Output and the user's media remains required; CI cannot establish that all display-driver and codec interactions are resolved.**
+
+
+## QLink 0.9.9.7 — waveform Visual, Stop All e granularità
+
+Release correttiva, **non** versione stabile 1.0.
+
+- **Waveform delle Visual (#11):** il video viene trasferito al processo Electron in blocchi da massimo 4 MiB e analizzato con FFmpeg senza il precedente limite per-file di 220 MiB (nuovo limite esplicito: 2 GiB di sorgente). Viene disegnata anche una forma d'onda stereo direttamente dal risultato PCM, indipendentemente dal ramo di painting legacy. La timeline mostra progresso, esito ed eventuali errori di analisi con pulsante **Riprova waveform**.
+- **Stop All delle Visual (#21):** il player audio indipendente rimane attivo durante una dissolvenza di 0,5 s e viene chiuso soltanto alla fine; il video può essere rimosso immediatamente senza tagliare l'audio. Previsti fallback e teardown dei nodi.
+- **Granularità (#20):** Speed in Inspector e Dock a passi di 1 punto percentuale (anziché 5); gli altri input percentuali con passo 5 diventano passo 1, con movimento della rotella più fine per pan e trigger marker.
+- **Test:** regressioni su chunk IPC ordinati e limitati, decoder FFmpeg per MP4 con AAC, fade dello Stop All, precisione dei controlli, più test reale Electron che misura pixel della waveform sulla canvas della Visual selezionata.
+
+Lo storico degli show esistenti non è modificato. La v1.0 è riservata alla prima release stabilizzata dopo collaudo pratico. L'issue della firma digitale SmartScreen (#19) richiede ancora una identità verificata e un certificato/servizio di firma: resta aperta.
