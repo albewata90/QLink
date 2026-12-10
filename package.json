@@ -15,7 +15,8 @@
     "check": "node scripts/generate-icons.cjs && node scripts/check-source.cjs && npm test",
     "dist:win": "electron-builder --win --x64 --publish never",
     "prestart": "node scripts/generate-icons.cjs",
-    "predist:win": "node scripts/generate-icons.cjs"
+    "predist:win": "node scripts/generate-icons.cjs",
+    "smoke:visual-waveform": "electron tests/electron-waveform-smoke.cjs"
   },
   "devDependencies": {
     "electron": "45.4.1",
