@@ -60,7 +60,7 @@ function fixture() {
   const timers = [];
   const window = {
     qlinkDesktop: {
-      beginVideoWaveform: async size => {upload.started=size;return {token:'test-token',chunkSize:16};},
+      beginVideoWaveform: async size => {upload.started=size;upload.appended=0;return {token:'test-token',chunkSize:16};},
       appendVideoWaveform: async (token,offset,chunk) => {
         assert.equal(token,'test-token');
         assert.equal(offset,upload.appended);
