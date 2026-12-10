@@ -1,10 +1,12 @@
-/* QLink 0.9.9.5 — independent Visual audio and video waveform peaks.
+/* QLink 0.9.9.6 — independent Visual audio and video waveform peaks.
    Audio is owned by the main renderer, NOT by the Video Output window. */
 (function () {
   'use strict';
-  const VERSION = '0.9.9.5';
+  const VERSION = '0.9.9.6';
   const audioRecords = new Map();
-  const haveWave = cue => cue && cue._qlinkWaveDecodedAid === cue.mediaAid;
+  const waveformCache = new Map();
+  const pendingWaveforms = new Map();
+  const waveformFailures = new Map();
   const loads = new Map();
   const failedLoads = new Set();
   const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
@@ -116,7 +118,8 @@
     root.append(media);
     const entry = {
       cue, media, aid:cue.mediaAid, wantPlay:true, userPaused:false,
-      playPending:false, retryPlay:false, warned:false, pausedClock:null
+      playPending:false, retryPlay:false, warned:false, pausedClock:null,
+      lastCueT0:cue.t0, lastDisplaySyncAt:0
     };
     audioRecords.set(cue.id, entry);
     previousRoute(cue,media); // existing Web Audio gain, EQ, pan and master
@@ -137,46 +140,75 @@
     requestPlay(entry);
     return entry;
   }
+  // Audio is the primary clock. A projector video can stall when covered or
+  // minimized in Windows: NEVER seek the audio back to its stale currentTime.
   function reconcile() {
     for (const [id,entry] of audioRecords) {
-      const cue=entry.cue,active=VisualEngine.has(cue),outgoing=stillOutgoing(cue);
+      const cue = entry.cue;
+      const active = VisualEngine.has(cue), outgoing = stillOutgoing(cue);
       if (!active && !outgoing) { removeAudio(id); continue; }
-      const m=entry.media;
-      m.muted=!!cue.visualMute;
-      const visual=currentVideo(cue);
-      // Keep the cue clock frozen while a Visual is locally paused without
-      // the separate output (the legacy engine has no local video clock).
-      if(entry.userPaused && !visual && entry.pausedClock!==null){
-        const now=safeClock();cue.t0+=Math.max(0,now-entry.pausedClock);entry.pausedClock=now;
+      const m = entry.media, now = safeClock();
+      m.muted = !!cue.visualMute;
+      const st = visualStart(cue), end = visualEnd(cue);
+      const span = Math.max(.05, end - st);
+      const validTime = Number.isFinite(cue.t0) ? cue.t0 : now;
+      // A transport seek changes cue.t0. This is the only cue-clock change
+      // allowed to resynchronize the independent audio player.
+      if (!entry.userPaused && entry.lastCueT0 !== undefined &&
+          Math.abs(validTime - entry.lastCueT0) > .12 && m.readyState >= 1) {
+        const requested = st + Math.max(0, now - validTime);
+        const target = cue.visualLoop ? st + ((requested - st) % span + span) % span
+          : clamp(requested,st,Math.max(st,end-.02));
+        if (Math.abs(m.currentTime - target) > .12) {
+          try { m.currentTime = target; } catch (_) {}
+        }
       }
-      const st=visualStart(cue),end=visualEnd(cue),span=Math.max(.05,end-st);
-      let expected=visual?.readyState>=1?visual.currentTime:
-        st+Math.max(0,safeClock()-(Number.isFinite(cue.t0)?cue.t0:safeClock()));
-      if(cue.visualLoop && end>st)expected=st+(expected-st)%span;
-      expected=clamp(expected,st,Math.max(st,end-.01));
-      if(cue.visualLoop && m.readyState>=1 && m.currentTime>=end-.02){
-        try {m.currentTime=st;}catch(_){}
-      } else if(m.readyState>=1 && Math.abs(m.currentTime-expected)>.45 &&
-                !entry.userPaused && !scGloballyPaused) {
-        try {m.currentTime=expected;}catch(_){}
+      entry.lastCueT0 = validTime;
+      const position = m.readyState >= 1 ? m.currentTime :
+        st + Math.max(0,now-validTime);
+      // The audio source implements trimmed looping even with no projector.
+      if (cue.visualLoop && m.readyState >= 1 && position >= end-.018) {
+        try { m.currentTime = st; } catch (_) {}
+      } else if (active && !cue.visualLoop && m.readyState >= 1 &&
+                 position >= end-.018) {
+        VisualEngine.stop(cue,true);
+        continue;
       }
-      let volume=clamp(Number(cue.visualVolume??1),0,1);
-      if(cue.visualVolumeAuto)volume*=visualKeyAt(cue.visualVolumeKeys,expected,1);
-      if(outgoing&&!active) {
-        const out=(VisualEngine.outgoing||[]).find(x=>x.cue?.id===cue.id);
-        const fade=out?.el?.isConnected ?
-          Number.parseFloat(getComputedStyle(out.el).opacity) : NaN;
-        if(Number.isFinite(fade))volume*=clamp(fade,0,1);
+      const liveTime = cue.visualLoop ? st + ((position-st)%span+span)%span
+        : clamp(position,st,Math.max(st,end));
+      cue.previewTime = liveTime;
+      let volume = clamp(Number(cue.visualVolume ?? 1),0,1);
+      if (cue.visualVolumeAuto) volume *= visualKeyAt(cue.visualVolumeKeys,liveTime,1);
+      else {
+        const fadeIn = Math.max(0,Number(cue.visualAudioFadeIn ?? cue.visualFadeIn)||0);
+        const fadeOut = Math.max(0,Number(cue.visualAudioFadeOut ?? cue.visualFadeOut)||0);
+        if (fadeIn > 0) volume *= linqFadeValue((liveTime-st)/fadeIn,cue.fadeInCurve||'linear','in');
+        if (!cue.visualLoop && fadeOut > 0)
+          volume *= linqFadeValue((end-liveTime)/fadeOut,cue.fadeOutCurve||'linear','in');
       }
-      m.volume=clamp(volume,0,1);
-      if(entry.userPaused||scGloballyPaused||!entry.wantPlay){
-        if(!m.paused)m.pause();
+      if (outgoing && !active) {
+        const out = (VisualEngine.outgoing||[]).find(x=>x.cue?.id===cue.id);
+        const faded = out?.el?.isConnected ? Number.parseFloat(getComputedStyle(out.el).opacity) : NaN;
+        if (Number.isFinite(faded)) volume *= clamp(faded,0,1);
+      }
+      m.volume = clamp(volume,0,1);
+      if (entry.userPaused || scGloballyPaused || !entry.wantPlay) {
+        if (!m.paused) m.pause();
       } else requestPlay(entry);
-      // An output opened after playback inherits the silent Video-only route.
-      if(visual) {
-        visual.muted=true;
-        const route=visualAudioRoutes.get(m);
-        if(route)visualAudioRoutes.set(visual,route);
+      const display = currentVideo(cue);
+      if (!display) continue;
+      display.muted = true;
+      const route = visualAudioRoutes.get(m);
+      if (route) visualAudioRoutes.set(display,route);
+      // Only catch the projector up when its window is visible and focused;
+      // background video frames and time can be throttled or frozen.
+      const doc = display.ownerDocument, w = doc?.defaultView;
+      const focused = doc?.visibilityState !== 'hidden' && w?.document?.hasFocus?.();
+      if (focused && display.readyState >= 1 && m.readyState >= 1 &&
+          !entry.userPaused && !scGloballyPaused &&
+          Math.abs(display.currentTime - liveTime) > .7 &&
+          now-entry.lastDisplaySyncAt > .65) {
+        try { display.currentTime = liveTime; entry.lastDisplaySyncAt = now; } catch (_) {}
       }
     }
   }
@@ -217,80 +249,139 @@
 
   // Local pause without a projector must pause both the audio and cue clock;
   // otherwise media is silent but the visual playhead continues advancing.
-  pauseTrack=function(...args){
+  pauseTrack=function(...args) {
     let cue = cues[sel]?._qlinkReadyToPlay ? cues[sel] : (findTransportCue()||cues[sel]);
-    if(cue?.type==='subq')cue=(cue.items||[]).find(x=>x.id===cue.currentChildId)||
+    if (cue?.type === 'subq') cue = (cue.items||[]).find(x=>x.id===cue.currentChildId)||
       cue.items?.[cue.childEdit||0]||null;
-    const entry=cue&&audioRecords.get(cue.id);
-    if(!entry)return previousPauseTrack(...args);
-    const display=currentVideo(cue);
-    const unpausing=entry.userPaused;
-    if(!display) {
-      if(unpausing && entry.pausedClock!==null)cue.t0+=Math.max(0,safeClock()-entry.pausedClock);
-      entry.userPaused=!unpausing;
-      entry.pausedClock=entry.userPaused?safeClock():null;
-      if(entry.userPaused)entry.media.pause();else requestPlay(entry);
-      updateMonitor();
-      return;
+    const entry = cue && audioRecords.get(cue.id);
+    if (!entry) return previousPauseTrack(...args);
+    const now = safeClock(), unpausing = entry.userPaused;
+    const display = currentVideo(cue);
+    if (unpausing) {
+      if (entry.pausedClock !== null) cue.t0 += Math.max(0,now-entry.pausedClock);
+      entry.lastCueT0 = cue.t0;
+      entry.userPaused = false;
+      entry.pausedClock = null;
+      requestPlay(entry);
+      if (display && display.paused) {
+        if (entry.media.readyState >= 1) {
+          try { display.currentTime = entry.media.currentTime; } catch (_) {}
+        }
+        display.play().catch(()=>{});
+      }
+    } else {
+      entry.userPaused = true;
+      entry.pausedClock = now;
+      entry.media.pause();
+      if (display) display.pause();
     }
-    const result=previousPauseTrack(...args);
-    entry.userPaused=!unpausing;
-    if(entry.userPaused)entry.media.pause();
-    else requestPlay(entry);
-    return result;
+    updateMonitor();
   };
 
   // Extract stereo envelope through the Electron main process with FFmpeg.
   // Original decodeStageAudio(videoBytes) is invalid for MP4/MOV/WebM.
-  ensureVisualWave=function(cue) {
-    if(cue?.mediaKind!=='video'||!cue.mediaAid||haveWave(cue))return;
+  // Cache actual decoded stereo peaks by source ID. The original renderer's
+  // WebAudio decoder cannot decode the audio inside an MP4/MOV/WebM container.
+  // Never reuse _waveAid as a success flag: the legacy function sets it
+  // *before* decoding and can leave an error permanently cached.
+  function attachWaveform(cue,aid,result) {
+    if (cue.mediaAid !== aid) return;
+    cue._waveAid = aid;
+    cue._qlinkWaveReadyAid = aid;
+    cue._waveError = false; cue._waveErrorMessage = '';
+    cue._waveNoAudio = !result.hasAudio;
+    if (!result.hasAudio) {
+      cue._waveBuffer = null;cue._wavePaintProxy = null;cue._wavePeaks = null;
+    } else {
+      const pk = result.pk;
+      cue._waveBuffer = result.buffer;
+      cue._wavePaintProxy = {
+        buf:result.buffer, dur:result.buffer.duration,
+        st:visualStart(cue),en:visualEnd(cue),gainDb:cue.gainDb||0,pk
+      };
+      // The earlier renderer also paints from _wavePeaks. Supply the same
+      // precomputed peaks to both render paths, avoiding getChannelData().
+      cue._wavePeaks = {
+        buf:result.buffer,dur:result.buffer.duration,
+        st:visualStart(cue),en:visualEnd(cue),gainDb:cue.gainDb||0,pk
+      };
+    }
+    if (visualEditorCue()?.id === cue.id) renderVisualTimeline();
+    if (locked) drawShowWave();
+  }
+  async function decodeWaveform(aid,hint) {
+    let bytes = visualBlobs[aid] || await idbGet(aid);
+    if (!bytes) throw Error('Video source bytes are not available');
+    if (bytes instanceof Blob) bytes = await bytes.arrayBuffer();
+    if (ArrayBuffer.isView(bytes))
+      bytes = bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+    if (!(bytes instanceof ArrayBuffer))
+      throw Error('Video source is not an ArrayBuffer');
+    if (!window.qlinkDesktop?.getVideoWaveform)
+      throw Error('Desktop waveform decoder is unavailable');
+    const data = await window.qlinkDesktop.getVideoWaveform(bytes,hint);
+    if (!data?.hasAudio || !data.bins?.length)
+      return {hasAudio:false,pk:null,buffer:null};
+    const size = data.bins.length;
+    const pk = {n:size,leftMin:new Float32Array(size),
+      leftMax:new Float32Array(size),rightMin:new Float32Array(size),
+      rightMax:new Float32Array(size),channels:2};
+    for (let i=0;i<size;i++) {
+      const bin=data.bins[i];
+      pk.leftMin[i]=bin[0];pk.leftMax[i]=bin[1];
+      pk.rightMin[i]=bin[2];pk.rightMax[i]=bin[3];
+    }
+    const duration=Math.max(.01,Number(data.duration)||0);
+    return {hasAudio:true,pk,buffer:{duration,numberOfChannels:2,length:size}};
+  }
+  ensureVisualWave = function(cue) {
+    if (cue?.type!=='visual'||cue.mediaKind!=='video'||!cue.mediaAid)return;
     const aid=cue.mediaAid;
-    cue._qlinkWaveDecodedAid=aid;cue._waveAid=aid;
-    cue._waveBuffer=null;cue._wavePaintProxy=null;
-    cue._waveError=false;cue._waveNoAudio=false;
-    (async()=>{
-      let bytes=visualBlobs[aid]||await idbGet(aid);
-      if(!bytes)throw Error('Missing video data');
-      if(bytes instanceof Blob)bytes=await bytes.arrayBuffer();
-      if(!window.qlinkDesktop?.getVideoWaveform)
-        throw Error('Video audio decoder bridge unavailable');
-      const result=await window.qlinkDesktop.getVideoWaveform(bytes,cue.visualDuration);
-      if(cue.mediaAid!==aid)return;
-      if(!result?.hasAudio||!result.bins?.length){
-        cue._waveNoAudio=true;
-      } else {
-        const data=result.bins;
-        const size=data.length;
-        const pk={n:size,leftMin:new Float32Array(size),leftMax:new Float32Array(size),
-          rightMin:new Float32Array(size),rightMax:new Float32Array(size),channels:2};
-        for(let i=0;i<size;i++){
-          pk.leftMin[i]=data[i][0];pk.leftMax[i]=data[i][1];
-          pk.rightMin[i]=data[i][2];pk.rightMax[i]=data[i][3];
+    if (waveformCache.has(aid)) {
+      if (cue._qlinkWaveReadyAid !== aid || cue._waveError ||
+          (waveformCache.get(aid).hasAudio && !cue._wavePaintProxy?.pk))
+        attachWaveform(cue,aid,waveformCache.get(aid));
+      return;
+    }
+    if (pendingWaveforms.has(aid))return;
+    if (Date.now() - (waveformFailures.get(aid)?.at || 0) < 8000)return;
+    cue._waveAid=aid;cue._waveError=false;cue._waveErrorMessage='';
+    cue._waveNoAudio=false;cue._waveBuffer=null;cue._wavePaintProxy=null;
+    const task=decodeWaveform(aid,cue.visualDuration)
+      .then(result=>{
+        waveformCache.set(aid,result);
+        for (const candidate of cues) {
+          if (candidate.mediaAid===aid && candidate.type==='visual')
+            attachWaveform(candidate,aid,result);
+          for(const child of candidate.items||[])
+            if(child.mediaAid===aid && child.type==='visual')
+              attachWaveform(child,aid,result);
         }
-        cue._waveBuffer={duration:Math.max(.01,result.duration)};
-        cue._wavePaintProxy={buf:cue._waveBuffer,dur:cue._waveBuffer.duration,
-          st:visualStart(cue),en:visualEnd(cue),gainDb:cue.gainDb||0,pk};
-      }
-      if(visualEditorCue()?.id===cue.id)renderVisualTimeline();
-      if(locked)drawShowWave();
-    })().catch(error=>{
-      if(cue.mediaAid!==aid)return;
-      cue._waveError=true;
-      console.warn('QLink video waveform:',cue.name,error);
-      if(visualEditorCue()?.id===cue.id)renderVisualTimeline();
-    });
+        if(cue._qlinkWaveReadyAid!==aid)attachWaveform(cue,aid,result);
+      })
+      .catch(error=>{
+        const message=String(error?.message||error);
+        waveformFailures.set(aid,{at:Date.now(),message});
+        cue._waveError=true;cue._waveErrorMessage=message;
+        console.warn('QLink waveform decoding failed for',cue.name,aid,message);
+        if(visualEditorCue()?.id===cue.id)renderVisualTimeline();
+      })
+      .finally(()=>pendingWaveforms.delete(aid));
+    pendingWaveforms.set(aid,task);
   };
   const previousRenderTimeline=renderVisualTimeline;
   renderVisualTimeline=function(...args){
     const result=previousRenderTimeline(...args),cue=visualEditorCue();
-    if(cue?._waveNoAudio&&cue.mediaKind==='video'&&!locked){
+    if((cue?._waveNoAudio || cue?._waveError)&&cue.mediaKind==='video'&&!locked){
       const cv=document.getElementById('visual-timeline-canvas');
       if(cv&&!cv.hidden) {
         const g=cv.getContext('2d'),ratio=window.devicePixelRatio||1;
         g.save();g.setTransform(ratio,0,0,ratio,0,0);
         g.fillStyle='#07131d';g.fillRect(9,13,275,20);
         g.fillStyle='#99a8b8';g.font='11px Segoe UI';
-        g.fillText('NO AUDIO TRACK · video only',12,25);
+        const status = cue._waveNoAudio ? 'NO AUDIO TRACK · video only' :
+          'Waveform decode error: '+(cue._waveErrorMessage||'Unknown problem').slice(0,90);
+        g.fillText(status,12,25);
         g.restore();
       }
     }
@@ -298,7 +389,12 @@
   };
   window.QLinkVisualMediaFix={
     version:VERSION,
+    retryWaveform:(cue)=>{if(!cue?.mediaAid)return;waveformFailures.delete(cue.mediaAid);
+      waveformCache.delete(cue.mediaAid);cue._qlinkWaveReadyAid=null;
+      ensureVisualWave(cue);},
     status:()=>({audioPlayers:audioRecords.size,loading:loads.size,
+      waveformCache:waveformCache.size,waveformPending:pendingWaveforms.size,
+      waveformErrors:[...waveformFailures].map(([aid,err])=>({aid,message:err.message})),
       cues:[...audioRecords.values()].map(x=>({id:x.cue.id,playing:!x.media.paused,
         muted:x.media.muted,time:x.media.currentTime}))})
   };
