@@ -94,7 +94,7 @@ function fixture() {
 test('Visual audio is audible with no output popup and waveform peaks are extracted', async () => {
   const f = fixture();
   f.engine.start(f.cue);
-  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  await new Promise(setImmediate);
   const status = f.window.QLinkVisualMediaFix.status();
   assert.equal(status.audioPlayers, 1);
   assert.equal(status.cues[0].playing, true);
