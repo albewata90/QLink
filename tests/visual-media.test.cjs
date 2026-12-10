@@ -55,7 +55,8 @@ test('Offline renderer must not depend on Video Output for audio decoding', () =
   assert.match(src,/VisualEngine\.start=function/);
   assert.match(src,/VisualEngine\.stop=function/);
   assert.match(src,/ensureVisualWave\s*=\s*function/);
-  assert.match(src,/getVideoWaveform\(bytes,hint\)/);
+  assert.match(src,/beginVideoWaveform\(bytes\.byteLength\)/);
+  assert.match(src,/finishVideoWaveform\(token,hint\)/);
   assert.match(src,/new Float32Array\(size\)/);
 });
 
@@ -63,6 +64,6 @@ test('No unintended runtime internet or native-video engine required', () => {
   assert.match(main,/const \{ decodeVideoWaveform, MAX_BYTES \} = require/);
   assert.equal(pkg.dependencies['ffmpeg-static'],'5.3.0');
   assert.ok(pkg.build.asarUnpack.includes('node_modules/ffmpeg-static/ffmpeg.exe'));
-  assert.equal(pkg.build.buildVersion,'0.9.9.6');
+  assert.equal(pkg.build.buildVersion,'0.9.9.7');
   assert.match(main,/visual-media-patch\.cjs/);
 });

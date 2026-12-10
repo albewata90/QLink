@@ -53,7 +53,7 @@ test('Installer, uninstaller, window and EXE all point to the same Navi .ico', (
 });
 
 test('Only the explicitly scoped favicon image is served via qlink', () => {
-  assert.equal(isFaviconURL('qlink://app/favicon.png?v=0.9.9.6'), true);
+  assert.equal(isFaviconURL('qlink://app/favicon.png?v=0.9.9.7'), true);
   assert.equal(isApplicationURL('qlink://app/favicon.png'), false);
   for (const url of ['qlink://another/favicon.png', 'qlink://app/private.png',
                      'file:///C:/image.png', 'qlink://app/../favicon.png']) {
@@ -64,4 +64,21 @@ test('Only the explicitly scoped favicon image is served via qlink', () => {
   const patch = fs.readFileSync(path.join(root, 'desktop', 'renderer-patch.cjs'), 'utf8');
   assert.match(main, /isFaviconURL\(request\.url\)/);
   assert.match(patch, /qlink:\/\/app\/favicon\.png\?v=/);
+});
+
+test('Native window titlebar artwork has a left inset, but installer and shortcut keep original Navi',()=>{
+  const dedicated=fs.readFileSync(path.join(root,'build','qlink-titlebar.ico'));
+  assert.equal(dedicated.readUInt16LE(0),0);
+  assert.equal(dedicated.readUInt16LE(2),1);
+  assert.ok(dedicated.readUInt16LE(4)>=5);
+  const imageOffset=dedicated.readUInt32LE(6+12);
+  assert.equal(dedicated.readUInt32LE(imageOffset+4),16);
+  // 16x16, 32-bit DIB: leftmost two pixels must be fully transparent.
+  for(let y=0;y<16;y++)
+    for(let x=0;x<2;x++)
+      assert.equal(dedicated[imageOffset+40+((15-y)*16+x)*4+3],0);
+  const main=fs.readFileSync(path.join(root,'desktop','main.cjs'),'utf8');
+  assert.match(main,/icon: path.join\(__dirname, '\.\.', 'build', 'qlink-titlebar.ico'\)/);
+  assert.equal(pkg.build.win.icon,'build/qlink.ico');
+  assert.ok(pkg.build.files.includes('build/qlink-titlebar.ico'));
 });

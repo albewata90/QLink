@@ -10,6 +10,8 @@ const {
 const { APP_URL, isApplicationURL, isApplicationOrigin, isOutputPopup, isFaviconURL } = require('./url-policy.cjs');
 const { capabilities } = require('./native/engines.cjs');
 const { decodeVideoWaveform, MAX_BYTES } = require('./native/video-waveform.cjs');
+const { createVideoWaveformSessions } = require('./native/video-waveform-stream.cjs');
+const waveformSessions = createVideoWaveformSessions();
 
 // A standard, secure, stable origin keeps QLink's IndexedDB media cache and
 // localStorage available across application restarts. No HTTP server or Edge.
@@ -112,14 +114,16 @@ function installPermissions() {
 
 function createMainWindow() {
   const win = new BrowserWindow({
-    title: 'QLink 0.9.9.6',
+    title: 'QLink 0.9.9.7',
     width: 1480,
     height: 920,
     minWidth: 980,
     minHeight: 620,
     show: false,
     backgroundColor: '#080c10',
-    icon: path.join(__dirname, '..', 'build', 'qlink.ico'),
+    // Windows controls the native titlebar position; its icon artwork alone
+    // is inset by a couple of pixels, without affecting window buttons.
+    icon: path.join(__dirname, '..', 'build', 'qlink-titlebar.ico'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -132,14 +136,14 @@ function createMainWindow() {
     }
   });
   configureNavigation(win.webContents);
-  // Apply the small 0.9.9.6 patch after all original HTML scripts have loaded.
+  // Apply the small 0.9.9.7 patch after all original HTML scripts have loaded.
   // The original renderer remains unchanged and checksum-verified.
   win.webContents.on('did-finish-load', () => {
     if (!isApplicationURL(win.webContents.getURL())) return;
     // Install after HTML initialization, preserving native show-control logic.
     // Apply the existing controls patch before Automation/Show refinements.
     (async () => {
-      for (const filename of ['renderer-patch.cjs', 'automation-ui-patch.cjs', 'visual-media-patch.cjs', 'curve-preview-patch.cjs']) {
+      for (const filename of ['renderer-patch.cjs', 'automation-ui-patch.cjs', 'visual-media-patch.cjs', 'curve-preview-patch.cjs', 'precision-ui-patch.cjs']) {
         const script = fs.readFileSync(path.join(__dirname, filename), 'utf8');
         await win.webContents.executeJavaScript(script, true);
       }
@@ -150,7 +154,10 @@ function createMainWindow() {
     configureNavigation(child.webContents);
   });
   win.once('ready-to-show', () => win.show());
-  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+  win.on('closed', () => {
+    waveformSessions.disposeOwner(win.webContents.id).catch(console.error);
+    if (mainWindow === win) mainWindow = null;
+  });
   win.loadURL(APP_URL);
   return win;
 }
@@ -193,6 +200,22 @@ app.whenReady().then(() => {
     const duration = Number.isFinite(hint) ? Math.max(0, Math.min(36000, hint)) : 0;
     return decodeVideoWaveform(video, duration);
   });
+  // Stream bounded chunks from IndexedDB to a private temporary file, then
+  // decode directly with FFmpeg. This avoids the previous 220 MiB IPC limit.
+  const owner=event=>{
+    if(!isApplicationURL(event.sender?.getURL?.()))
+      throw Error('QLink waveform: request outside application origin');
+    return event.sender.id;
+  };
+  ipcMain.handle('qlink:waveform-begin',(event,size)=>
+    waveformSessions.begin(owner(event),size));
+  ipcMain.handle('qlink:waveform-append',(event,token,offset,chunk)=>
+    waveformSessions.append(owner(event),token,offset,chunk));
+  ipcMain.handle('qlink:waveform-finish',(event,token,hint)=>
+    waveformSessions.finish(owner(event),token,
+      Number.isFinite(hint)?Math.max(0,Math.min(36000,hint)):0));
+  ipcMain.handle('qlink:waveform-cancel',(event,token)=>
+    waveformSessions.cancel(owner(event),token));
   installPermissions();
   if (gotLock) mainWindow = createMainWindow();
 }).catch((err) => {

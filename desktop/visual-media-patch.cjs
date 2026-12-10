@@ -1,12 +1,14 @@
-/* QLink 0.9.9.6 — independent Visual audio and video waveform peaks.
+/* QLink 0.9.9.7 — independent Visual audio and video waveform peaks.
    Audio is owned by the main renderer, NOT by the Video Output window. */
 (function () {
   'use strict';
-  const VERSION = '0.9.9.6';
+  const VERSION = '0.9.9.7';
   const audioRecords = new Map();
   const waveformCache = new Map();
   const pendingWaveforms = new Map();
   const waveformFailures = new Map();
+  const waveformProgress = new Map();
+  let clearingAllVisuals = false;
   const loads = new Map();
   const failedLoads = new Set();
   const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
@@ -48,6 +50,8 @@
   }
   function removeAudio(id) {
     const entry = audioRecords.get(id);
+    if (entry?.fadeTimer) clearTimeout(entry.fadeTimer);
+    if (entry?.fallbackTimer) clearTimeout(entry.fallbackTimer);
     if (!entry) return;
     audioRecords.delete(id);
     entry.wantPlay = false;
@@ -90,7 +94,7 @@
   function ensureAudio(cue) {
     if (!cue || cue.mediaKind !== 'video' || cue.type !== 'visual') return null;
     const existing = audioRecords.get(cue.id);
-    if (existing?.aid === cue.mediaAid) return existing;
+    if (existing?.aid === cue.mediaAid && !existing.retiring) return existing;
     if (existing) removeAudio(cue.id);
     const source = visualSource(cue);
     if (!source) {
@@ -144,6 +148,7 @@
   // minimized in Windows: NEVER seek the audio back to its stale currentTime.
   function reconcile() {
     for (const [id,entry] of audioRecords) {
+      if (clearingAllVisuals || entry.retiring) continue;
       const cue = entry.cue;
       const active = VisualEngine.has(cue), outgoing = stillOutgoing(cue);
       if (!active && !outgoing) { removeAudio(id); continue; }
@@ -220,6 +225,38 @@
     }
   }
 
+  // Match the native Audio Stop All half-second fade, but do not kill the
+  // separate Visual audio player until its Web Audio gain reaches silence.
+  function fadeStopAllAudio(id,duration=.5) {
+    const entry=audioRecords.get(id);
+    if(!entry||entry.retiring)return;
+    entry.retiring=true;
+    const param=visualAudioRoutes.get(entry.media)?.gain?.gain;
+    const now=safeClock();
+    if(param && typeof param.setValueAtTime==='function' &&
+       typeof param.linearRampToValueAtTime==='function'){
+      try{
+        const level=Math.max(0,Number(param.value)||0);
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(level,now);
+        param.linearRampToValueAtTime(0,now+duration);
+      }catch(error){console.warn('QLink Visual Stop All fade:',error);}
+    }else{
+      // Fallback when no Web Audio routing was established.
+      const level=entry.media.volume, started=performance.now();
+      const fadeTick=()=>{
+        if(audioRecords.get(id)!==entry)return;
+        entry.media.volume=clamp(level*(1-(performance.now()-started)/(duration*1000)),0,1);
+        if(performance.now()-started<duration*1000)
+          entry.fallbackTimer=setTimeout(fadeTick,25);
+      };
+      entry.fallbackTimer=setTimeout(fadeTick,25);
+    }
+    entry.fadeTimer=setTimeout(()=>{
+      if(audioRecords.get(id)===entry)removeAudio(id);
+    },Math.ceil(duration*1000)+40);
+  }
+
   VisualEngine.start=function(cue,...args){
     const result=previousStart(cue,...args);
     if(cue?.type==='visual'&&cue.mediaKind==='video'&&this.has(cue)){
@@ -230,10 +267,14 @@
     return result;
   };
   VisualEngine.stop=function(cue,...args){
-    const result=previousStop(cue,...args);
-    if(!cue) {
-      for(const id of [...audioRecords.keys()])removeAudio(id);
-    } else reconcile();
+    const stopAll=!cue;
+    if(stopAll)clearingAllVisuals=true;
+    let result;
+    try{result=previousStop(cue,...args);}
+    finally{if(stopAll)clearingAllVisuals=false;}
+    if(stopAll){
+      for(const id of [...audioRecords.keys()])fadeStopAllAudio(id,.5);
+    }else if(!clearingAllVisuals)reconcile();
     return result;
   };
   VisualEngine.project=function(...args){
@@ -324,9 +365,32 @@
       bytes = bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
     if (Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]')
       throw Error('Video source is not an ArrayBuffer');
-    if (!window.qlinkDesktop?.getVideoWaveform)
-      throw Error('Desktop waveform decoder is unavailable');
-    const data = await window.qlinkDesktop.getVideoWaveform(bytes,hint);
+    const bridge=window.qlinkDesktop;
+    if(!bridge?.beginVideoWaveform || !bridge?.appendVideoWaveform ||
+       !bridge?.finishVideoWaveform) {
+      // Preserve a diagnostic for older desktop versions; there must never
+      // be a silent fallback to the broken MP4 AudioBuffer decoder.
+      throw Error('Waveform streaming bridge unavailable: please install QLink 0.9.9.7 or later');
+    }
+    const session=await bridge.beginVideoWaveform(bytes.byteLength);
+    const token=session?.token,chunkSize=Math.max(1,Math.min(
+      4*1024*1024,Number(session?.chunkSize)||4*1024*1024));
+    if(!token)throw Error('Waveform decoder did not create an upload session');
+    let data;
+    try{
+      for(let offset=0;offset<bytes.byteLength;offset+=chunkSize){
+        const length=Math.min(chunkSize,bytes.byteLength-offset);
+        const chunk=new Uint8Array(bytes,offset,length);
+        await bridge.appendVideoWaveform(token,offset,chunk);
+        waveformProgress.set(aid,Math.min(100,
+          Math.round((offset+length)/bytes.byteLength*100)));
+      }
+      data=await bridge.finishVideoWaveform(token,hint);
+    }catch(error){
+      await bridge.cancelVideoWaveform?.(token).catch(()=>{});
+      throw error;
+    }finally{waveformProgress.delete(aid);}
+
     if (!data?.hasAudio || !data.bins?.length)
       return {hasAudio:false,pk:null,buffer:null};
     const size = data.bins.length;
@@ -376,6 +440,83 @@
       .finally(()=>pendingWaveforms.delete(aid));
     pendingWaveforms.set(aid,task);
   };
+  // Paint directly from the decoded PCM envelope AFTER the legacy timeline.
+  // Some older render paths use fake AudioBuffers and silently omit peaks;
+  // this path needs only our four arrays and the visible canvas geometry.
+  function paintVerifiedVisualPeaks(cue) {
+    const pk=cue?._wavePaintProxy?.pk || cue?._wavePeaks?.pk;
+    const cv=document.getElementById('visual-timeline-canvas');
+    if(!pk?.n||!cv||cv.hidden)return;
+    const W=cv.clientWidth,H=cv.clientHeight;
+    if(W<1||H<1)return;
+    const g=cv.getContext('2d');
+    if(!g)return;
+    const r=window.devicePixelRatio||1;
+    const geom=visualTimelineGeometry(cue,W,H);
+    const v0=geom.v0,range=geom.vw;
+    const duration=Math.max(.01,Number(cue._waveBuffer?.duration)||0);
+    g.save();
+    g.setTransform(r,0,0,r,0,0);
+    g.globalAlpha=.72;
+    const room=Math.max(9,H*.15);
+    for(let ch=0;ch<2;ch++) {
+      const min=ch?pk.rightMin:pk.leftMin,max=ch?pk.rightMax:pk.leftMax;
+      const mid=ch?H*.74:H*.28;
+      g.fillStyle=ch?'#68d7b4':'#65bff2';
+      for(let x=0;x<W;x++){
+        const t=v0+range*(x/W);
+        if(t<0||t>=duration)continue;
+        const index=Math.max(0,Math.min(pk.n-1,Math.floor(t/duration*pk.n)));
+        const hi=Math.max(-1,Math.min(1,max[index]||0));
+        const lo=Math.max(-1,Math.min(1,min[index]||0));
+        g.fillRect(x,mid-hi*room,1,Math.max(1,(hi-lo)*room));
+      }
+    }
+    g.globalAlpha=1;
+    g.fillStyle='#c9e6f3';g.font='10px Segoe UI,sans-serif';
+    g.fillText('L',W-15,H*.28-room-3);
+    g.fillText('R',W-15,H*.74-room-3);
+    g.restore();
+  }
+
+  function showWaveformDiagnostic(cue) {
+    const pane=document.getElementById('visual-timeline');
+    if(!pane||pane.hidden||!cue||cue.mediaKind!=='video')return;
+    let status=document.getElementById('qlink-wave-diagnostic');
+    if(!status){
+      status=document.createElement('div');
+      status.id='qlink-wave-diagnostic';
+      status.style.cssText='display:flex;align-items:center;gap:8px;min-height:20px;'+
+        'font:11px Segoe UI,sans-serif;color:#acc7db;padding:2px 6px';
+      pane.append(status);
+    }
+    const error=cue._waveErrorMessage;
+    const peaks=cue._wavePaintProxy?.pk;
+    const progress=waveformProgress.get(cue.mediaAid);
+    let message='';
+    if(error)message='Waveform non disponibile: '+error;
+    else if(cue._waveNoAudio)message='Video senza traccia audio';
+    else if(peaks?.n)message='Waveform stereo pronta · '+peaks.n+' campioni grafici';
+    else if(Number.isFinite(progress))message='Analisi waveform video · '+progress+'%';
+    else message='Analisi audio del video in corso…';
+    const old=status.querySelector('[data-qlink-wave-status]');
+    if(!old){
+      const label=document.createElement('span');
+      label.dataset.qlinkWaveStatus='1';label.textContent=message;
+      label.setAttribute('data-qlink-wave-status','1');status.append(label);
+    }else if(old.textContent!==message)old.textContent=message;
+    let retry=status.querySelector('[data-qlink-wave-retry]');
+    if(error&&!retry){
+      retry=document.createElement('button');retry.type='button';
+      retry.dataset.qlinkWaveRetry='1';
+      retry.setAttribute('data-qlink-wave-retry','1');
+      retry.textContent='Riprova waveform';
+      retry.style.cssText='font-size:11px;padding:2px 6px;border-radius:4px;'+
+        'border:1px solid #547690;background:#123042;color:#e5f6ff;cursor:pointer';
+      retry.onclick=()=>window.QLinkVisualMediaFix?.retryWaveform(cue);
+      status.append(retry);
+    }else if(!error&&retry)retry.remove();
+  }
   const previousRenderTimeline=renderVisualTimeline;
   renderVisualTimeline=function(...args){
     // The original timeline used the projector video as its playhead source.
@@ -395,6 +536,10 @@
       if(player && typeof previousMediaFor==='function')VisualEngine.mediaFor=previousMediaFor;
     }
     const cue=visualEditorCue();
+    if(cue?.type==='visual'&&cue.mediaKind==='video'&&!locked) {
+      paintVerifiedVisualPeaks(cue);
+      showWaveformDiagnostic(cue);
+    }
     if((cue?._waveNoAudio || cue?._waveError)&&cue.mediaKind==='video'&&!locked){
       const cv=document.getElementById('visual-timeline-canvas');
       if(cv&&!cv.hidden) {
@@ -421,6 +566,7 @@
       waveformCache.delete(cue.mediaAid);cue._qlinkWaveReadyAid=null;
       ensureVisualWave(cue);},
     status:()=>({audioPlayers:audioRecords.size,loading:loads.size,
+      waveformProgress:[...waveformProgress.entries()],
       waveformCache:waveformCache.size,waveformPending:pendingWaveforms.size,
       waveformErrors:[...waveformFailures].map(([aid,err])=>({aid,message:err.message})),
       cues:[...audioRecords.values()].map(x=>({id:x.cue.id,playing:!x.media.paused,

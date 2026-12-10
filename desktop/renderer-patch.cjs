@@ -1,8 +1,8 @@
-/* QLink 0.9.9.6: small, Electron-only renderer compatibility fixes.
+/* QLink 0.9.9.7: small, Electron-only renderer compatibility fixes.
    The original HTML renderer stays intact and independently checksum-verified. */
 (function () {
   'use strict';
-  const VERSION = '0.9.9.6';
+  const VERSION = '0.9.9.7';
 
   function updateVersion() {
     document.title = 'QLink · v' + VERSION;
@@ -155,7 +155,7 @@
       if (!cue) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      adjustDockPan((cue.pan || 0) + dir * (e.shiftKey ? 0.01 : 0.05));
+      adjustDockPan((cue.pan || 0) + dir * (e.shiftKey ? 0.001 : 0.01));
       return;
     }
     if (locked || e.shiftKey) return;
@@ -165,7 +165,7 @@
     const end = hit.kind === 'audio' ? hit.bounds.en : visualEnd(hit.cue);
     const before = Number(hit.marker.t);
     if (!Number.isFinite(before)) return;
-    const next = clamp(before + dir * 0.05, start, end);
+    const next = clamp(before + dir * 0.01, start, end);
     if (next === before) return;
     e.preventDefault();
     e.stopImmediatePropagation();

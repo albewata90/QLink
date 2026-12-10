@@ -57,13 +57,13 @@ function event(override) {
   };
 }
 
-test('0.9.9.6 renderer patch is valid JavaScript and is injected in the Electron main world', () => {
+test('0.9.9.7 renderer patch is valid JavaScript and is injected in the Electron main world', () => {
   assert.doesNotThrow(() => new vm.Script(patch));
   const main = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'main.cjs'), 'utf8');
   assert.match(main, /webContents\.on\('did-finish-load'/);
   assert.match(main, /executeJavaScript\(script, true\)/);
   assert.match(main, /isApplicationURL\(win\.webContents\.getURL\(\)\)/);
-  assert.match(patch, /0\.9\.9\.6/);
+  assert.match(patch, /0\.9\.9\.7/);
 });
 
 test('Space triggers exactly one GO with a focused range control, not with text entry or repeats', () => {
@@ -111,7 +111,7 @@ test('Wheel directly over a trigger marker nudges its timestamp', () => {
   const target = { closest(selector) { return selector === '#wf,#visual-timeline-canvas' ? canvas : null; } };
   const ev = event({ target, deltaY: -120 });
   f.handlers.document.wheel(ev);
-  assert.equal(f.marker.t, 2.05);
+  assert.equal(f.marker.t, 2.01);
   assert.equal(ev.defaultPrevented, true);
   assert.equal(f.waves, 1);
 });

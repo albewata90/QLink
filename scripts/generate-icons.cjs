@@ -6,6 +6,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const source = path.join(__dirname, '..', 'build', 'navi.png');
 const target = path.join(__dirname, '..', 'build', 'qlink.ico');
+const titlebarTarget = path.join(__dirname, '..', 'build', 'qlink-titlebar.ico');
 
 function decodeRGBA(png) {
   const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -53,7 +54,7 @@ function decodeRGBA(png) {
   return { w, h, pixels: result };
 }
 
-function makeBitmapIcon(src, n) {
+function makeBitmapIcon(src, n, insetLeft = 0) {
   // 32-bit bottom-up DIB with an AND transparency mask for classic Windows
   // explorer, shortcuts, NSIS setup/uninstaller and small taskbar sizes.
   const maskStride = Math.ceil(n / 32) * 4;
@@ -66,13 +67,21 @@ function makeBitmapIcon(src, n) {
   out.writeUInt16LE(32, 14);
   out.writeUInt32LE(0, 16);           // BI_RGB
   out.writeUInt32LE(xorBytes + maskBytes, 20);
-  const radius = src.w / n;
+  // The native Windows titlebar positions its own 16–24 px icon at x=0.
+  // Inset the *artwork*, not the OS frame, preserving its aspect ratio.
+  const drawn = n - insetLeft, radius = src.w / drawn;
+  const insetTop = Math.floor(insetLeft / 2);
   // Average premultiplied colors over the entire source pixel footprint;
   // this preserves small cyan glow details without dark transparent fringes.
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      const x0 = x * radius, y0 = y * radius;
-      const x1 = (x + 1) * radius, y1 = (y + 1) * radius;
+      if(x < insetLeft || y < insetTop || y >= insetTop+drawn) {
+        const mask=40+xorBytes+(n-1-y)*maskStride+(x>>3);
+        out[mask] |= 0x80>>(x&7);
+        continue;
+      }
+      const x0 = (x-insetLeft)*radius, y0 = (y-insetTop)*radius;
+      const x1 = (x + 1 - insetLeft) * radius, y1 = (y + 1 - insetTop) * radius;
       let alpha = 0, r = 0, g = 0, b = 0, area = 0;
       for (let sy = Math.floor(y0); sy < Math.ceil(y1); sy++) {
         for (let sx = Math.floor(x0); sx < Math.ceil(x1); sx++) {
@@ -102,28 +111,41 @@ function makeBitmapIcon(src, n) {
   return out;
 }
 
+function packIco(sizes,images) {
+  const ico=Buffer.alloc(6+16*sizes.length+
+    images.reduce((sum,b)=>sum+b.length,0));
+  ico.writeUInt16LE(0,0);ico.writeUInt16LE(1,2);
+  ico.writeUInt16LE(sizes.length,4);
+  let offset=6+16*sizes.length;
+  sizes.forEach((size,i)=>{
+    const p=6+i*16;
+    ico[p]=size===256?0:size;
+    ico[p+1]=size===256?0:size;
+    ico.writeUInt16LE(1,p+4);
+    ico.writeUInt16LE(32,p+6);
+    ico.writeUInt32LE(images[i].length,p+8);
+    ico.writeUInt32LE(offset,p+12);
+    images[i].copy(ico,offset);
+    offset+=images[i].length;
+  });
+  return ico;
+}
+
 function build() {
   const png = fs.readFileSync(source);
   const src = decodeRGBA(png);
   if (src.w !== 256 || src.h !== 256) throw new Error('Expected 256px preserved Navi source');
   const sizes = [16, 24, 32, 48, 64, 128, 256];
   const images = sizes.map(s => s === 256 ? png : makeBitmapIcon(src, s));
-  const ico = Buffer.alloc(6 + 16 * sizes.length + images.reduce((sum, b) => sum + b.length, 0));
-  ico.writeUInt16LE(0, 0); ico.writeUInt16LE(1, 2); ico.writeUInt16LE(sizes.length, 4);
-  let offset = 6 + 16 * sizes.length;
-  sizes.forEach((size, i) => {
-    const p = 6 + i * 16;
-    ico[p] = size === 256 ? 0 : size;
-    ico[p + 1] = size === 256 ? 0 : size;
-    ico.writeUInt16LE(1, p + 4);       // color planes
-    ico.writeUInt16LE(32, p + 6);      // 32-bit RGBA
-    ico.writeUInt32LE(images[i].length, p + 8);
-    ico.writeUInt32LE(offset, p + 12);
-    images[i].copy(ico, offset);
-    offset += images[i].length;
-  });
-  fs.writeFileSync(target, ico);
-  console.log('Generated Navi Windows icon:', sizes.join('/'), 'px');
+  fs.writeFileSync(target, packIco(sizes,images));
+  // Only for the small titlebar symbol in the main native Windows window.
+  // Leave the EXE, installer, favicon and shortcut icon unchanged.
+  const titleSizes=[16,24,32,48,64,128];
+  const titleImages=titleSizes.map(size =>
+    makeBitmapIcon(src,size,Math.max(2,Math.round(size*.12))));
+  fs.writeFileSync(titlebarTarget,packIco(titleSizes,titleImages));
+  console.log('Generated Navi Windows icons:', sizes.join('/'),
+    'px; native titlebar artwork inset');
 }
 if (require.main === module) build();
 module.exports = { decodeRGBA, makeBitmapIcon, build };
