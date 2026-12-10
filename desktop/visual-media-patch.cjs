@@ -412,7 +412,7 @@
   };
   // Existing projects can select a Visual before the Electron desktop patch
   // loads. Restart the waveform path without requiring the user to reselect.
-  queueMicrotask(()=>{
+  Promise.resolve().then(()=>{
     if(!locked && visualEditorCue()?.mediaKind==='video')renderVisualTimeline();
   });
   window.QLinkVisualMediaFix={
