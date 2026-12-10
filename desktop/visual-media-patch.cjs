@@ -378,7 +378,23 @@
   };
   const previousRenderTimeline=renderVisualTimeline;
   renderVisualTimeline=function(...args){
-    const result=previousRenderTimeline(...args),cue=visualEditorCue();
+    // The original timeline used the projector video as its playhead source.
+    // Substitute the primary audio clock only while rendering this canvas.
+    const selected=visualEditorCue(),player=selected&&audioRecords.get(selected.id)?.media;
+    const previousMediaFor=VisualEngine.mediaFor;
+    let result;
+    if(player && typeof previousMediaFor==='function'){
+      VisualEngine.mediaFor=function(c) {
+        if(c?.id===selected.id && player.readyState>=1)
+          return {readyState:player.readyState,currentTime:player.currentTime};
+        return previousMediaFor.call(this,c);
+      };
+    }
+    try {result=previousRenderTimeline(...args);}
+    finally {
+      if(player && typeof previousMediaFor==='function')VisualEngine.mediaFor=previousMediaFor;
+    }
+    const cue=visualEditorCue();
     if((cue?._waveNoAudio || cue?._waveError)&&cue.mediaKind==='video'&&!locked){
       const cv=document.getElementById('visual-timeline-canvas');
       if(cv&&!cv.hidden) {
@@ -394,6 +410,11 @@
     }
     return result;
   };
+  // Existing projects can select a Visual before the Electron desktop patch
+  // loads. Restart the waveform path without requiring the user to reselect.
+  queueMicrotask(()=>{
+    if(!locked && visualEditorCue()?.mediaKind==='video')renderVisualTimeline();
+  });
   window.QLinkVisualMediaFix={
     version:VERSION,
     retryWaveform:(cue)=>{if(!cue?.mediaAid)return;waveformFailures.delete(cue.mediaAid);
