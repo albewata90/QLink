@@ -80,10 +80,10 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: QLink-Windows-0.9.9.5-x64
+          name: QLink-Windows-0.9.9.6-x64
           path: |
-            dist/QLink-Setup-0.9.9.5-x64.exe
-            dist/QLink-Portable-0.9.9.5-x64.exe
+            dist/QLink-Setup-0.9.9.6-x64.exe
+            dist/QLink-Portable-0.9.9.6-x64.exe
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7
@@ -125,7 +125,7 @@ jobs:
       - name: Download built artifacts
         uses: actions/download-artifact@v5
         with:
-          name: QLink-Windows-0.9.9.5-x64
+          name: QLink-Windows-0.9.9.6-x64
           path: release
       - name: Create or update GitHub release
         env:
