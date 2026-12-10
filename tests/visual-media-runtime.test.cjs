@@ -270,3 +270,26 @@ test('Disabling analysis prevents an upload without breaking independent Visual 
  assert.equal(f.window.QLinkVisualMediaFix.status().audioPlayers,1);
  assert.equal(f.media[0].paused,false);
 });
+
+test('Explicit Stop All fades the active projection and its soundtrack together over 2 seconds', async()=>{
+ const f=fixture();f.engine.start(f.cue);await new Promise(setImmediate);
+ const rec=f.records.get(f.cue.id),audio=f.media[0],gain=f.routes.get(audio).gain.gain;
+ rec.el={isConnected:true,style:{opacity:'0.8',setProperty(name,value){this[name]=value;}},querySelector(){return null;}};
+ f.window.QLinkVisualMediaFix.stopAll(2);
+ assert.equal(f.engine.has(f.cue),true,'picture survives during fade');
+ assert.equal(audio.paused,false,'sound survives during fade');
+ assert.ok(gain.events.some(x=>x[0]==='ramp'&&x[1]===0&&Math.abs(x[2]-5)<.001),'sound ramps to silence at the same endpoint');
+ f.clock.currentTime=4;f.engine.tick();
+ assert.ok(Math.abs(Number(rec.el.style.opacity)-.4)<.001,'picture halfway faded');
+ f.clock.currentTime=5;f.engine.tick();
+ assert.equal(f.engine.has(f.cue),false,'picture is stopped after the common fade');
+ for(const timer of [...f.timers])timer.fn();
+ assert.equal(audio.paused,true);
+});
+test('Stop All does not stop a newly launched cue after the fade started', async()=>{
+ const f=fixture();f.engine.start(f.cue);await new Promise(setImmediate);
+ f.window.QLinkVisualMediaFix.stopAll(2);
+ f.engine.start(f.cue);
+ f.clock.currentTime=6;f.engine.tick();
+ assert.equal(f.engine.has(f.cue),true);
+});
