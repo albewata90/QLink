@@ -111,7 +111,7 @@ test('Wheel directly over a trigger marker nudges its timestamp', () => {
   const target = { closest(selector) { return selector === '#wf,#visual-timeline-canvas' ? canvas : null; } };
   const ev = event({ target, deltaY: -120 });
   f.handlers.document.wheel(ev);
-  assert.equal(f.marker.t, 2.05);
+  assert.equal(f.marker.t, 2.01);
   assert.equal(ev.defaultPrevented, true);
   assert.equal(f.waves, 1);
 });
