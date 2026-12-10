@@ -142,7 +142,7 @@ function build() {
   // Leave the EXE, installer, favicon and shortcut icon unchanged.
   const titleSizes=[16,24,32,48,64,128];
   const titleImages=titleSizes.map(size =>
-    makeBitmapIcon(src,size,Math.max(2,Math.round(size*.12))));
+    makeBitmapIcon(src,size,Math.max(4,Math.round(size*.25))));
   fs.writeFileSync(titlebarTarget,packIco(titleSizes,titleImages));
   console.log('Generated Navi Windows icons:', sizes.join('/'),
     'px; native titlebar artwork inset');

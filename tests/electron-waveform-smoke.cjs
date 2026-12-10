@@ -128,7 +128,7 @@ async function run(){
         gain.dispatchEvent(new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true,shiftKey:true}));
         return {builds:now.paintBuilds-old.paintBuilds,hits:now.paintHits-old.paintHits,ms:performance.now()-start,gain:Number(gain.value)};
       })()`);
-      if(staticPaint.builds>2||staticPaint.hits<30||Math.abs(staticPaint.gain)>.9999||staticPaint.gain<=0)throw Error('Paint cache or Gain regression: '+JSON.stringify(staticPaint));
+      if(staticPaint.builds>2||staticPaint.hits<30||Math.abs(staticPaint.gain-.1)>1e-6||last.status!==null)throw Error('Paint cache or Gain regression: '+JSON.stringify(staticPaint));
       console.log('Static waveform/Gain benchmark:',JSON.stringify(staticPaint));
       // Drop only the in-memory peak cache, then prove the disk-backed hit performs no IPC.
       const warm=await win.webContents.executeJavaScript(`(async()=>{

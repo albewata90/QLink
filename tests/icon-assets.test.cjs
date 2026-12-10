@@ -73,9 +73,9 @@ test('Native window titlebar artwork has a left inset, but installer and shortcu
   assert.ok(dedicated.readUInt16LE(4)>=5);
   const imageOffset=dedicated.readUInt32LE(6+12);
   assert.equal(dedicated.readUInt32LE(imageOffset+4),16);
-  // 16x16, 32-bit DIB: leftmost two pixels must be fully transparent.
+  // 16x16, 32-bit DIB: leftmost four pixels must be fully transparent.
   for(let y=0;y<16;y++)
-    for(let x=0;x<2;x++)
+    for(let x=0;x<4;x++)
       assert.equal(dedicated[imageOffset+40+((15-y)*16+x)*4+3],0);
   const main=fs.readFileSync(path.join(root,'desktop','main.cjs'),'utf8');
   assert.match(main,/icon: path.join\(__dirname, '\.\.', 'build', 'qlink-titlebar.ico'\)/);

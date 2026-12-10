@@ -4,13 +4,15 @@
  function refineInput(n){
   if(n?.tagName!=='INPUT'||!['range','number'].includes(n.type))return;
   const raw=Number(n.step);
+  if(n.matches('#dock-gain,[data-k="gainDb"],[data-q95-field="gainDb"],[data-linq="inputGainDb"],[data-qmask-feather],[data-q88-control="soft"],[data-q88-control="side"],#q88-visual-soft')){n.step='0.1';return;}
   if(n.matches('[data-qlink-speed],[data-dock-speed]')){if(n.step!=='1')n.step='1';return;}
   if(n.matches('[data-k="speed"],[data-k="visualSpeed"]')&&raw>.01){n.step='0.01';return;}
+  const key=n.dataset?.k||n.dataset?.tr||'';
+  if(/^(wait|xt|ft|fin|fout|groupDelay|visualFadeIn|visualFadeOut|visualAudioFadeIn|visualAudioFadeOut)$/.test(key)&&raw>.1){n.step='0.1';return;}
   if(raw>1){n.step='1';return;}
   const min=Number(n.min),max=Number(n.max);
   if(n.min!==''&&n.max!==''&&min>=-1&&max<=1&&raw>.01){n.step='0.01';return;}
-  const key=n.dataset?.k||n.dataset?.tr||'';
-  if(/^(wait|xt|ft|fin|fout|groupDelay|visualFadeIn|visualFadeOut|visualAudioFadeIn|visualAudioFadeOut)$/.test(key)&&raw>.1)n.step='0.1';
+
  }
  function applyPrecision(root){
   root?.querySelectorAll?.('input[type="range"],input[type="number"]').forEach(refineInput);

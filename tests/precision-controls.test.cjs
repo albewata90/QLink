@@ -14,8 +14,9 @@ test('Inspector and dock Speed percentages use 1% resolution after all legacy re
  const dial=make('[data-dock-speed]','5');
  const fade=make('[data-k="other"]','5');
  const unchanged=make('[data-k="fine"]','.01');
+ const gain=make('#dock-gain','5');const feather=make('[data-qmask-feather]','0.5');
  const inspector={querySelectorAll(){return [speed,fade,unchanged];}};
- const dock={querySelectorAll(){return [dial];}};
+ const dock={querySelectorAll(){return [dial,gain,feather];}};
  const state={
    window:{},document:{
      getElementById(id){return id==='insp'?inspector:id==='dock-mix'?dock:null;},
@@ -29,6 +30,7 @@ test('Inspector and dock Speed percentages use 1% resolution after all legacy re
  assert.equal(dial.step,'1');
  assert.equal(fade.step,'1');
  assert.equal(unchanged.step,'.01');
+ assert.equal(gain.step,'0.1');assert.equal(feather.step,'0.1');
  state.renderInsp();state.linqDockSpeed();
  assert.equal(speed.step,'1');
  assert.equal(dial.step,'1');
