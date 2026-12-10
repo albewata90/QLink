@@ -72,6 +72,18 @@ async function run(){
     const script=fs.readFileSync(path.join(__dirname,'..','desktop',name),'utf8');
     await win.webContents.executeJavaScript(script,true);
   }
+  const legacy=await win.webContents.executeJavaScript(`(async()=>{
+    const raw=new ArrayBuffer(44+16000),v=new DataView(raw),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+    w(0,'RIFF');v.setUint32(4,raw.byteLength-8,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);
+    v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);
+    v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,16000,true);
+    const aid='legacy-duration-test';await idbSet(aid,raw);
+    const d={type:'audio',aid,name:'legacy.wav',st:.1,en:.8};
+    const result=await recoverSavedAudioDurations([d]);const c=hydrateCue(d),saved=serializeCue(c);
+    return {changed:result.changed,duration:saved.dur,trim:[c.st,c.en],retained:!!bufs[aid]};
+  })()`);
+  if(!legacy.changed||Math.abs(legacy.duration-1)>.05||legacy.trim[0]!==.1||legacy.trim[1]!==.8||legacy.retained)throw Error('Legacy duration migration: '+JSON.stringify(legacy));
+  console.log('Legacy Audio metadata migration:',JSON.stringify(legacy));
   const bytes=await fixtureVideo();
   const setup=[
     '(async()=>{',

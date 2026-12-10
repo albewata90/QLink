@@ -1809,7 +1809,7 @@ body.lock .show-wave-panel,body.lock .show-wave-panel *,body.lock .wave-dock,bod
 <script>
 var ctx=null,master=null,cues=[],sel=-1,uid=0,sv=null,an=null,showName='',locked=false,mbuf=null;
 var $=function(s){return document.querySelector(s)};
-var K=['muted','id','type','aid','name','vol','fin','fout','loop','mode','xt','cont','wait','tgt','lvl','ft','stp','st','en','mk','ev','mkv','num','tg','mi','note','bus','gainDb','auto','pan','speed','keepPitch','eqOn','eq','outputId','items','groupMode','groupAdvance','groupDelay','groupIndex','childEdit','mediaKind','mediaMime','mediaAid','visualDuration','visualLoop','visualLayer','visualMute','alpha','visualFit','visualGuides','quad','visualStart','visualEnd','visualFadeIn','visualFadeOut','visualAudioFadeIn','visualAudioFadeOut','visualAlphaAuto','visualAlphaKeys','warpEnabled','warpGrid','visualVolume','visualVolumeAuto','visualVolumeKeys','targetKind','originalName','sourceHint','cropTop','cropRight','cropBottom','cropLeft','flipH','flipV','visualZoom','qlinkQuadZoom','visualLayer','visualShiftH','visualShiftV','visualSoften','hpfOn','hpfFreq','hpfQ','hpfSlope','lpfOn','lpfFreq','lpfQ','lpfSlope','subqRefs','fadeInCurve','fadeOutCurve','visualRotate','visualSpeed','visualKeepPitch','videoOutputId','inputKind','inputMode','inputDeviceId','inputGainDb','inputPan','textContent','textFont','textSize','textColor','textBg','textAlign','textX','textY','textW','textH','textEffect','textSpeed','textDuration','textBold','textItalic','textLayer'];
+var K=['muted','id','type','aid','name','vol','fin','fout','loop','mode','xt','cont','wait','tgt','lvl','ft','stp','dur','st','en','mk','ev','mkv','num','tg','mi','note','bus','gainDb','auto','pan','speed','keepPitch','eqOn','eq','outputId','items','groupMode','groupAdvance','groupDelay','groupIndex','childEdit','mediaKind','mediaMime','mediaAid','visualDuration','visualLoop','visualLayer','visualMute','alpha','visualFit','visualGuides','quad','visualStart','visualEnd','visualFadeIn','visualFadeOut','visualAudioFadeIn','visualAudioFadeOut','visualAlphaAuto','visualAlphaKeys','warpEnabled','warpGrid','visualVolume','visualVolumeAuto','visualVolumeKeys','targetKind','originalName','sourceHint','cropTop','cropRight','cropBottom','cropLeft','flipH','flipV','visualZoom','qlinkQuadZoom','visualLayer','visualShiftH','visualShiftV','visualSoften','hpfOn','hpfFreq','hpfQ','hpfSlope','lpfOn','lpfFreq','lpfQ','lpfSlope','subqRefs','fadeInCurve','fadeOutCurve','visualRotate','visualSpeed','visualKeepPitch','videoOutputId','inputKind','inputMode','inputDeviceId','inputGainDb','inputPan','textContent','textFont','textSize','textColor','textBg','textAlign','textX','textY','textW','textH','textEffect','textSpeed','textDuration','textBold','textItalic','textLayer'];
 function esc(s){return String(s).replace(/[&<>"]/g,function(m){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
 function cn(c){return c.num!==''&&c.num!=null?String(c.num):String(cues.indexOf(c)+1)}
 function fmt(s){s=Math.max(0,s||0);var m=Math.floor(s/60),x=Math.floor(s%60);return m+':'+(x<10?'0':'')+x}
@@ -2073,7 +2073,7 @@ function db(){if(!dbp)dbp=new Promise(function(res,rej){var r=indexedDB.open('cu
 function idb(mode,fn){return db().then(function(d){return new Promise(function(res,rej){var tx=d.transaction('kv',mode),rq=fn(tx.objectStore('kv'));tx.oncomplete=function(){res(rq&&rq.result)};tx.onerror=function(){rej(tx.error)}})})}
 var volatileStore={};var warnedStorage=false;
 function idbGet(k){if(Object.prototype.hasOwnProperty.call(volatileStore,k))return Promise.resolve(volatileStore[k]);return idb('readonly',function(s){return s.get(k)}).then(v=>v===undefined?volatileStore[k]:v).catch(()=>volatileStore[k])}
-function idbSet(k,v){return idb('readwrite',function(s){return s.put(v,k)}).catch(function(){volatileStore[k]=v;if(!warnedStorage){warnedStorage=true;msg('Browser storage unavailable: export the show JSON before closing.')}})}
+function idbSet(k,v){return idb('readwrite',function(s){return s.put(v,k)}).then(function(result){delete volatileStore[k];return result}).catch(function(){volatileStore[k]=v;if(!warnedStorage){warnedStorage=true;msg('Browser storage unavailable: export the show JSON before closing.')}})}
 function idbDel(k){delete volatileStore[k];return idb('readwrite',function(s){return s.delete(k)}).catch(function(){})}
 var hist=[],hi=-1,bufs={},visualBlobs={},visualUrls={};
 // Visual originals stay as Blob/File objects, not full JS ArrayBuffers.
@@ -2144,6 +2144,40 @@ function hydrateCue(d){if(d.type==='group')d={...d,type:'subq',groupMode:d.group
   if(c.type==='audio'){migrateCue(c,d);var b=bufs[c.aid];if(b){c.buf=b;c.dur=b.duration}}
   return c}
 
+// Legacy show JSON did not serialize Audio duration. Recover only missing
+// metadata, one source at a time, without retaining decoded audio in the cache.
+async function recoverSavedAudioDurations(data,valid=()=>true){
+ const list=[],known=new Map();
+ const visit=d=>{if(d.type==='audio'&&d.aid)list.push(d);(d.items||[]).forEach(visit)};
+ data.forEach(visit);
+ for(const d of list)if(Number(d.dur)>0)known.set(d.aid,Number(d.dur));
+ let changed=false;
+ for(const d of list){
+  if(!valid())return false;
+  if(Number(d.dur)>0)continue;
+  let dur=known.get(d.aid)||bufs[d.aid]?.duration||0;
+  try{
+   if(!dur){
+    const raw=await idbGet(d.aid);
+    if(!raw)continue;
+    const mime=typeof pitchMime==='function'?pitchMime(d.originalName||d.name):'';
+    const audio=document.createElement('audio');
+    if(mime&&audio.canPlayType(mime)){
+     const url=URL.createObjectURL(new Blob([raw],{type:mime}));
+     try{dur=await new Promise(resolve=>{
+      let done=false;const settle=v=>{if(done)return;done=true;clearTimeout(timer);audio.onloadedmetadata=audio.onerror=null;resolve(v)};
+      const timer=setTimeout(()=>settle(0),3000);
+      audio.onloadedmetadata=()=>settle(audio.duration);audio.onerror=()=>settle(0);audio.preload='metadata';audio.src=url;
+     })}finally{audio.removeAttribute('src');audio.load();URL.revokeObjectURL(url)}
+    }
+    if(!Number.isFinite(dur)||dur<=0)dur=(await decodeStageAudio(raw instanceof Blob?await raw.arrayBuffer():raw)).duration;
+   }
+   if(!valid())return false;
+   if(Number.isFinite(dur)&&dur>0){d.dur=dur;known.set(d.aid,dur);changed=true}
+  }catch(e){console.warn('Legacy audio duration unavailable',d.aid,e)}
+ }
+ return {changed};
+}
 function hydrateShow(data){
  const all=[];const visit=d=>{all.push(d);(d.items||[]).forEach(visit)};data.forEach(visit);uid=Math.max(uid,0,...all.map(d=>Number(d.id)||0));
  const result=data.map(hydrateCue);
@@ -2353,7 +2387,7 @@ function paintStereoPeaks(g,c,W,H,start,end){
 var wv=null,wvc=null;
 function geo(){
   var c=activeEditorAudio(),W=$('#wf').clientWidth,d=c.dur,st=Math.min(c.st,d);
-  if(!wv||wvc!==c){wv={a:0,b:d};wvc=c}
+  if(!wv||wvc!==c||!(wv.b>wv.a)||(wv.b===.05&&d>.05)){wv={a:0,b:Math.max(.05,d)};wvc=c}
   return{c:c,W:W,H:Math.max(120,Math.round($('#wf').clientHeight||180)),dur:d,st:st,en:c.en>st&&c.en<=d?c.en:d,v0:wv.a,vw:wv.b-wv.a};
 }
 function X(g,t){return(t-g.v0)/g.vw*g.W}
@@ -2993,9 +3027,10 @@ $('#showfile').onchange=async function(e){
     if(isVisual){await storeVisualPayload(aid,ab)}
     else if(!bufs[aid]){bufs[aid]=await decodeStageAudio(ab);await idbSet(aid,ab.slice(0))}
   }
+  await recoverSavedAudioDurations(st.cues);
   stopAll();applyVideoOutputSettings(st.videoOutput);if(st.mainAudioId!==undefined)mainAudioId=st.mainAudioId;cues=hydrateShow(st.cues);uid=Math.max(uid,st.uid||0,...cues.flatMap(x=>[x.id,...(x.items||[]).map(a=>a.id)]));
   $('#master').value=st.master==null?1:st.master;if(master)master.gain.value=+$('#master').value;
-  setName(st.name||f.name.replace(/\.json$/i,''));sel=cues.length?0:-1;renderList();renderInsp();save();msg('Show opened: '+cues.length+' cue.');setTimeout(checkShowSources,50);
+  setName(st.name||f.name.replace(/\.json$/i,''));sel=cues.length?0:-1;renderList();renderInsp();MediaCache.preload(sel).then(()=>{drawWF();renderInsp();MediaCache.trim()}).catch(console.warn);save();msg('Show opened: '+cues.length+' cue.');setTimeout(checkShowSources,50);
  }catch(err){bufs=oldBuf;applyState(prev);msg('Could not open show: '+err.message)}
 };
 
@@ -4130,7 +4165,11 @@ window.addEventListener('resize',()=>{if(!locked){drawEq();renderVisualTimeline(
   const snapshot=await idbGet('show');
   if(epoch!==stagecueResetEpoch)return;
   if(snapshot&&Array.isArray(snapshot.cues)){
-   // Restore cue metadata only; media are warmed on selection and GO.
+   // Restore metadata; upgrade old shows that lack Audio durations once.
+   const upgraded=await recoverSavedAudioDurations(snapshot.cues,()=>epoch===stagecueResetEpoch);
+   if(!upgraded||epoch!==stagecueResetEpoch)return;
+   if(upgraded.changed)await idbSet('show',snapshot);
+   if(epoch!==stagecueResetEpoch)return;
    uid=snapshot.uid||0;showName=snapshot.name||'';
    applyVideoOutputSettings(snapshot.videoOutput);
    if(snapshot.mainAudioId!==undefined)mainAudioId=snapshot.mainAudioId;
