@@ -43,7 +43,7 @@ function fixture() {
 }
 test('Waveform and Inspector previews use actual five saved fade curves',()=>{
   const f=fixture(), api=f.ctx.window.QLink096CurvePreview;
-  assert.equal(api.version,'0.9.9.6');
+  assert.equal(api.version,'0.9.9.7');
   assert.deepEqual(Array.from(api.types),['linear','easeIn','easeOut','smooth','equalPower']);
   assert.equal(api.point(.25,'easeIn','in'),.0625);
   assert.equal(api.point(.25,'easeIn','out'),.9375);
