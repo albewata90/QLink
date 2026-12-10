@@ -1784,7 +1784,7 @@ body.lock .show-wave-panel,body.lock .show-wave-panel *,body.lock .wave-dock,bod
 <div class="automation-row visual-timeline-tools"><label class="visual-audio-envelope"><input id="visual-volume-enable" type="checkbox"/> Volume automation</label><label><input id="visual-alpha-enable" type="checkbox"/> Alpha automation</label><label class="envelope-choice">Edit envelope <select aria-label="Envelope to edit" id="visual-edit-envelope"><option value="volume">Volume</option><option value="alpha">Alpha</option></select></label><span class="wave-help">Double-click to add an envelope point · gray markers MIDI/OSC · drag trim handles · click to seek.</span><span id="visual-timeline-readout">00:00</span><button aria-hidden="true" hidden="" id="visual-alpha-point">+ Alpha marker</button><button aria-hidden="true" hidden="" id="visual-volume-point">+ Audio marker</button></div>
 </div>
 <div class="wavecard" id="wfcard" style="display:none">
-<div class="wfh wave-master-heading"><b id="wft"></b><div class="dock-mix" id="dock-mix"><label for="dock-gain">GAIN <output id="dock-gain-value">0.0 dB</output></label><input aria-label="Track gain in decibels" id="dock-gain" max="30" min="-60" step="0.5" type="range" value="0"/><button aria-label="Mute audio" aria-pressed="false" class="dock-mute" id="dock-mute" title="Mute audio without stopping playback" type="button">MUTE</button><label class="dock-pan-label">PAN <span id="dock-pan-label">CENTER</span></label><div aria-label="Track pan" aria-valuemax="100" aria-valuemin="-100" aria-valuenow="0" class="dock-pan-knob" id="dock-pan-knob" role="slider" tabindex="0" title="Drag left/right, use arrow keys or mouse wheel"><i></i></div></div><div class="wfb"><button id="zin">＋</button><button id="zout">−</button><button id="zall">Fit</button><button id="zcut">Fit Region</button><button id="edit-region" title="Fine tune trim start and end numerically">Edit Region…</button><button id="wave-add-midi" title="Arm and click the waveform to insert a MIDI / OSC trigger">＋ Trigger Marker</button></div></div>
+<div class="wfh wave-master-heading"><b id="wft"></b><div class="dock-mix" id="dock-mix"><label for="dock-gain">GAIN <output id="dock-gain-value">0.0 dB</output></label><input aria-label="Track gain in decibels" id="dock-gain" max="30" min="-60" step="0.1" type="range" value="0"/><button aria-label="Mute audio" aria-pressed="false" class="dock-mute" id="dock-mute" title="Mute audio without stopping playback" type="button">MUTE</button><label class="dock-pan-label">PAN <span id="dock-pan-label">CENTER</span></label><div aria-label="Track pan" aria-valuemax="100" aria-valuemin="-100" aria-valuenow="0" class="dock-pan-knob" id="dock-pan-knob" role="slider" tabindex="0" title="Drag left/right, use arrow keys or mouse wheel"><i></i></div></div><div class="wfb"><button id="zin">＋</button><button id="zout">−</button><button id="zall">Fit</button><button id="zcut">Fit Region</button><button id="edit-region" title="Fine tune trim start and end numerically">Edit Region…</button><button id="wave-add-midi" title="Arm and click the waveform to insert a MIDI / OSC trigger">＋ Trigger Marker</button></div></div>
 <canvas aria-label="Stereo waveform, volume envelope and trigger markers" id="wf" tabindex="0"></canvas>
 <div class="automation-row"><label><input id="auto-enable" type="checkbox"/> Volume automation</label><span class="wave-help">Shift+drag to select multiple envelope / trigger markers · Gray markers: drag to move · double-click to delete · edit in Inspector → Markers &amp; Triggers</span><span aria-live="polite" id="wave-tooltip"></span></div>
 </div>
@@ -3409,9 +3409,22 @@ function visualInspector(c){
  ['Top','Right','Bottom','Left'].map(side=>row('Soft '+side,'<input type="range" data-k="soften'+side+'" min="0" max="35" step="0.5" value="'+c['soften'+side]+'"><output>'+Number(c['soften'+side]).toFixed(1)+'%</output>')).join('')+
  '<p class="context-hint">Set Fade In and Fade Out directly on the Visual waveform using the blue handles.</p>';
  h+=inspectorSection('visualAppearance','Appearance','Alpha · Soften · Fade',appearance);
- h+=inspectorSection('visualMarkers','Markers & Triggers',(c.tg||[]).length+' triggers',tgRows(c)+'<p class="context-hint">Add trigger points from the Visual waveform. Gray markers send MIDI or OSC on playback; the same project data is used as Audio cues.</p>');
+ if(c.mediaKind==='video'){
+   const device=row('Audio Output','<select data-q99-visual-audio-output><option value=""'+(!c.outputId?' selected':'')+'>Default · Main audio</option>'+audioOutputs.map(o=>'<option value="'+esc(o.deviceId)+'"'+(String(c.outputId)===o.deviceId?' selected':'')+'>'+esc(o.label||'Device '+o.deviceId.slice(0,8))+'</option>').join('')+(c.outputId&&!audioOutputs.some(o=>o.deviceId===c.outputId)?'<option value="'+esc(c.outputId)+'" selected>Previously assigned device</option>':'')+'</select>');
+   h+=inspectorSection('visualAudioRouting','Audio Output',c.outputId?'Assigned audio device':'Main audio',device+'<button type="button" data-q99-refresh-audio>Refresh devices</button><p class="context-hint">Audio is independent of Video Output and Projection Surface.</p>');
+  }
+  h+=inspectorSection('visualMarkers','Markers & Triggers',(c.tg||[]).length+' triggers',tgRows(c)+'<p class="context-hint">Add trigger points from the Visual waveform. Gray markers send MIDI or OSC on playback; the same project data is used as Audio cues.</p>');
  return h;
 }
+$('#insp').addEventListener('change',e=>{
+ if(locked||!e.target.matches('[data-q99-visual-audio-output]'))return;
+ const c=visualEditorCue();if(!c||c.mediaKind!=='video')return;
+ c.outputId=e.target.value;
+ if(window.QLinkVisualMediaFix?.applyAudioOutput)window.QLinkVisualMediaFix.applyAudioOutput(c);
+ else{const media=VisualEngine.mediaFor(c),route=media&&visualAudioRoutes.get(media);if(route&&ctx)updateVisualAudioDestination(c,route,ctx);}
+ save();
+},true);
+$('#insp').addEventListener('click',e=>{if(!locked&&e.target.closest('[data-q99-refresh-audio]'))refreshOutputs().then(()=>renderInsp())});
 function solve8(a,b){const m=a.map((r,i)=>r.concat(b[i]));for(let k=0;k<8;k++){let p=k;for(let i=k+1;i<8;i++)if(Math.abs(m[i][k])>Math.abs(m[p][k]))p=i;if(Math.abs(m[p][k])<1e-12)return null;[m[k],m[p]]=[m[p],m[k]];let d=m[k][k];for(let j=k;j<9;j++)m[k][j]/=d;for(let i=0;i<8;i++){if(i===k)continue;let t=m[i][k];for(let j=k;j<9;j++)m[i][j]-=t*m[k][j]}}return m.map(r=>r[8])}
 function quadMatrix(q,w,h){let src=[[0,0],[w,0],[w,h],[0,h]],a=[],b=[];for(let i=0;i<4;i++){let [x,y]=src[i],[X,Y]=[q[i][0]*w,q[i][1]*h];a.push([x,y,1,0,0,0,-X*x,-X*y]);b.push(X);a.push([0,0,0,x,y,1,-Y*x,-Y*y]);b.push(Y)}const u=solve8(a,b);if(!u)return '';let [A,B,C,D,E,F,G,H]=u;return 'matrix3d('+[A,D,0,G,B,E,0,H,0,0,1,0,C,F,0,1].map(v=>Number(v.toFixed(9))).join(',')+')'}
 function setVisualGuides(c){let grid=$('#visual-grid');if(grid)grid.style.display=c.visualGuides?'block':'none'}
@@ -3963,10 +3976,11 @@ $('#visual-alpha-point').onclick=()=>{let c=visualEditorCue();if(!c||c.type!=='v
  cv.addEventListener('dblclick',e=>{if(locked)return;const s=info(e);if(!s?.kind)return;visualKeySet(s.c,s.kind,s.t,s.layout.value(s.y,s.kind));renderVisualTimeline();save()});
  cv.addEventListener('pointerdown',e=>{if(locked)return;const s=info(e);if(!s)return;const {c,t,x,y,layout}=s;let hits=[];
   if(c.mediaKind==='video')hits.push({kind:'start',t:visualStart(c)},{kind:'end',t:visualEnd(c)});
-  for(const key of c.visualAlphaAuto&&visualChosenEnvelope(c)==='alpha'?c.visualAlphaKeys:[])hits.push({kind:'alpha',t:key.t,key});
-  for(const key of c.mediaKind==='video'&&c.visualVolumeAuto&&visualChosenEnvelope(c)==='volume'?c.visualVolumeKeys:[])hits.push({kind:'volume',t:key.t,key});
+  for(const key of c.visualAlphaAuto?c.visualAlphaKeys:[])hits.push({kind:'alpha',t:key.t,key});
+  for(const key of c.mediaKind==='video'&&c.visualVolumeAuto?c.visualVolumeKeys:[])hits.push({kind:'volume',t:key.t,key});
   hits=hits.map(item=>({...item,dx:Math.abs(layout.x(item.t)-x),dy:item.key?Math.abs(layout.y(item.key.v,item.kind)-y):0})).filter(item=>item.dx<11&&item.dy<14);
-  hits.sort((a,b)=>(a.dx+a.dy)-(b.dx+b.dy));drag=hits[0]||null;cv.setPointerCapture(e.pointerId);
+  hits.sort((a,b)=>(a.dx+a.dy)-(b.dx+b.dy)||(a.kind===visualChosenEnvelope(c)?-1:b.kind===visualChosenEnvelope(c)?1:0));
+   drag=(y>=13?hits.find(item=>item.key):null)||hits[0]||null;cv.setPointerCapture(e.pointerId);
   if(!drag&&c.mediaKind==='video'){const out=VisualEngine.currentId===c.id&&VisualEngine.window&&!VisualEngine.window.closed?VisualEngine.window.document.querySelector('#stagecue-output-media video'):null;
    for(const v of [out,$('#visual-content video')])if(v){try{v.currentTime=limit(t,visualStart(c),visualEnd(c))}catch(_){}}
    if(out)c.t0=ac().currentTime-(limit(t,visualStart(c),visualEnd(c))-visualStart(c));c.previewTime=limit(t,visualStart(c),visualEnd(c));c._visualMarkerCursor=c.previewTime;c._visualMarkerAt=ac().currentTime;renderVisualTimeline();
@@ -3975,7 +3989,7 @@ $('#visual-alpha-point').onclick=()=>{let c=visualEditorCue();if(!c||c.type!=='v
  cv.addEventListener('pointermove',e=>{if(!drag)return;const s=info(e);if(!s)return;const c=s.c;
   if(drag.kind==='start')c.visualStart=limit(s.t,0,visualEnd(c)-.05);
   else if(drag.kind==='end')c.visualEnd=limit(s.t,visualStart(c)+.05,c.visualDuration||30);
-  else if(drag.key){drag.key.t=Math.round(s.t*100)/100;drag.key.v=Math.round(s.layout.value(s.y,drag.kind)*100)/100}
+  else if(drag.key){drag.key.t=Math.round(limit(s.t,0,visualEnd(c))*100)/100;drag.key.v=Math.round(limit(s.layout.value(s.y,drag.kind),0,1)*100)/100}
   renderVisualTimeline();
  });
  const done=()=>{if(drag){const c=visualEditorCue();if(c){c.visualAlphaKeys.sort((a,b)=>a.t-b.t);c.visualVolumeKeys.sort((a,b)=>a.t-b.t);renderList();save()}drag=null}};
@@ -4481,9 +4495,17 @@ async function ensureVisualWave(c){
  }catch(e){c._waveError=true;if(visualEditorCue()===c)renderVisualTimeline()}
 }
 const visualAudioRoutes=new WeakMap();
+function updateVisualAudioDestination(c,route,context){
+ if(!route?.pan)return;
+ const next=outputDestination(c)||master||context.destination;
+ if(route.destination===next)return;
+ if(route.destination)route.pan.disconnect(route.destination);
+ route.pan.connect(next);route.destination=next;
+}
 function routeVisualAudio(c,media){
  try{let route=visualAudioRoutes.get(media);const context=ac();
- if(!route){const source=context.createMediaElementSource(media),gain=context.createGain(),pan=context.createStereoPanner();source.connect(gain);gain.connect(pan);pan.connect(master||context.destination);route={source,gain,pan};visualAudioRoutes.set(media,route)}
+ if(!route){const source=context.createMediaElementSource(media),gain=context.createGain(),pan=context.createStereoPanner();source.connect(gain);gain.connect(pan);route={source,gain,pan};visualAudioRoutes.set(media,route)}
+  updateVisualAudioDestination(c,route,context);
  c.gain=route.gain;c.panNode=route.pan;route.gain.gain.setTargetAtTime(dbToGain(c.gainDb||0),context.currentTime,.02);route.pan.pan.setTargetAtTime(c.pan||0,context.currentTime,.02);
  }catch(e){msg('Video audio routing: '+e.message)}
 }
@@ -6155,6 +6177,10 @@ el('#wf')?.addEventListener('pointerdown',e=>{if(locked||e.button!==0||e.shiftKe
 },true);
 el('#visual-timeline-canvas')?.addEventListener('pointerdown',e=>{if(locked||e.button!==0||e.shiftKey||e.altKey)return;const c=visualEditorCue();if(!c)return;
  const rect=e.currentTarget.getBoundingClientRect(),view=c._timelineView||{a:0,b:c.visualDuration||visualEnd(c)};const p=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0,1),target=view.a+(view.b-view.a)*p;
+ // Envelope handles must reach the timeline's pointer-capture editor before seeking.
+ const layout=visualTimelineGeometry(c,rect.width,rect.height),px=e.clientX-rect.left,py=e.clientY-rect.top;
+ const pointHit=(keys,kind)=>(keys||[]).some(k=>Math.abs(layout.x(k.t)-px)<11&&Math.abs(layout.y(k.v,kind)-py)<14);
+ if((c.visualAlphaAuto&&pointHit(c.visualAlphaKeys,'alpha'))||(c.mediaKind==='video'&&c.visualVolumeAuto&&pointHit(c.visualVolumeKeys,'volume')))return;
  // Keep marker area and trim handles available for editing.
  if(e.clientY-rect.top>rect.height-28||p<.025||p>.975)return;
  e.stopImmediatePropagation();e.preventDefault();c.qlinkSeek=target;c.previewTime=target;
@@ -6511,12 +6537,12 @@ startGroup=function(group,when){if(!group||group.linqGroupType!=='stack')return 
 
 // STOP ALL: one common 2s output envelope, not a fresh gain automation.
 stopAll=function(){
- try{window.LinQFlow982?.groups?.clear();for(const t of window.LinQFlow982?.transitions?.values()||[]){for(const old of t.olds||[]){if(old.el){old.el.__linqKeepTransition=false;old.el.remove()}}}window.LinQFlow982?.transitions?.clear()}catch(_){}
+ try{window.LinQFlow982?.groups?.clear();for(const t of window.LinQFlow982?.transitions?.values()||[]){for(const old of t.olds||[]){if(old.el&&!window.QLinkVisualMediaFix?.stopAll){old.el.__linqKeepTransition=false;old.el.remove()}}}window.LinQFlow982?.transitions?.clear()}catch(_){}
  lastStartedCue=null;manualGroupId=null;
  for(const c of cues){c.nextAt=0;if(c.type==='subq'){c.groupRunning=false;c.groupNextAt=0;c._playToken=(c._playToken||0)+1}}
  for(const a of audioItems())if(a.src){stop(a,2,true)}else a.paused=false;
  for(const c of cues){if(c.type==='fade')c.until=0;if(c.type==='text'&&typeof linqStopText==='function')linqStopText(c);if(c.type==='input'&&typeof linqStopInput==='function')linqStopInput(c)}
- VisualEngine.stop(null,true);
+ if(window.QLinkVisualMediaFix?.stopAll)window.QLinkVisualMediaFix.stopAll(2);else VisualEngine.stop(null,true);
  if(cues.length){sel=0;renderList();renderInsp()}
  updateMonitor();msg('STOP ALL · 2 s fade out');
 };
@@ -6691,7 +6717,7 @@ paintWarpFor=function(c,content){if(c?.type==='visual'){
 const oldVisualRefresh=VisualEngine.refresh.bind(VisualEngine);
 VisualEngine.refresh=function(c){oldVisualRefresh(c);const rec=this.recordFor(c),root=rec?.el;if(!root?.isConnected)return;
  const s=getSurface(c),stage=this.window?.document?.getElementById('stagecue-output');if(!stage)return;
- const b=stage.getBoundingClientRect(),m=quadMatrix(s.quad,b.width,b.height)||'none';
+ const rect=stage.getBoundingClientRect(),b={width:stage.clientWidth||rect.width,height:stage.clientHeight||rect.height},m=quadMatrix(s.quad,b.width,b.height)||'none';
  const own=quadMatrix(c.quad,b.width,b.height)||'none';
  // Physical surface mapping after creative cue mapping. The outer global correction remains unchanged.
  root.style.transform=(m==='none'?'':m+' ')+(own==='none'?'':own);
@@ -6711,10 +6737,10 @@ VisualEngine.refresh=function(c){oldVisualRefresh(c);const rec=this.recordFor(c)
  }else if(!masks.length){root.style.maskImage='none';root.style.maskComposite='';}
  const [top,right,bottom,left]=s.soft;
  if(top||right||bottom||left){
-  const h=top?`linear-gradient(to bottom,transparent 0%,black ${top}%,black ${100-bottom}%,transparent 100%)`:'linear-gradient(black,black)';
-  const v=left?`linear-gradient(to right,transparent 0%,black ${left}%,black ${100-right}%,transparent 100%)`:'linear-gradient(black,black)';
+  const h=(top||bottom)?`linear-gradient(to bottom,${top?'transparent':'black'} 0%,black ${top}%,black ${100-bottom}%,${bottom?'transparent':'black'} 100%)`:'linear-gradient(black,black)';
+  const v=(left||right)?`linear-gradient(to right,${left?'transparent':'black'} 0%,black ${left}%,black ${100-right}%,${right?'transparent':'black'} 100%)`:'linear-gradient(black,black)';
   root.style.maskImage=(masks.length?root.style.maskImage+', ':'')+h+', '+v;root.style.maskComposite=masks.length?'intersect, intersect':'intersect';
- }else{root.style.maskImage='none';root.style.maskComposite='';}
+ }else if(!masks.length){root.style.maskImage='none';root.style.maskComposite='';}
 };
 const prevVisualProject=VisualEngine.project.bind(VisualEngine);
 VisualEngine.project=function(...args){const r=prevVisualProject(...args);for(const rec of this.layers.values())this.refresh(rec.cue);return r};
@@ -6795,7 +6821,7 @@ const oldInspector=renderInsp;
 renderInsp=function(...args){const r=oldInspector(...args),c=recentCue(),root=$q('#insp');if(!c||c.type!=='visual'||!root||$q('[data-q87-surface]',root))return r;
  const section=$q('[data-ins-section="linq83Execution"] .ins-body',root)||$q('.linq83-body',root)||root;
  const row=document.createElement('div');row.className='linq982-row q87-surface-row';
- row.innerHTML='<label>Projection Surface</label><select data-q87-surface="'+safe(c.id)+'">'+surfaceList().map(s=>'<option value="'+safe(s.id)+'"'+(getSurface(c).id===s.id?' selected':'')+'>'+safe(s.name)+'</option>').join('')+'</select>';
+ row.innerHTML='<label>Video Output · Projection Surface</label><select data-q87-surface="'+safe(c.id)+'">'+surfaceList().map(s=>'<option value="'+safe(s.id)+'"'+(getSurface(c).id===s.id?' selected':'')+'>'+safe(s.name)+'</option>').join('')+'</select>';
  section.prepend(row);return r;
 };
 $q('#insp')?.addEventListener('change',e=>{const id=e.target.dataset.q87Surface;if(!id||locked)return;const c=findCue(id);if(c){c.qlinkSurface=e.target.value;VisualEngine.refresh(c);VisualEngine.project();save();renderList()}},true);
@@ -7176,7 +7202,7 @@ function openSurfaceEditor(selectedId,setSelected){if(locked){msg('Exit Show mod
  dlg(html);const root=$('.q88-surface-editor'),stage=$('#q88-surface-stage');
  const qmaskList=()=>{const list=root.querySelector('#qmask-list'),ed=root.querySelector('#qmask-editor');if(!list||!ed)return;
   s.masks=s.masks||[];
-  list.innerHTML=s.masks.map((m,i)=>'<div class="qmask-row"><label><input type="checkbox" data-qmask-enable="'+i+'" '+(m.enabled?'checked':'')+'> Mask '+(i+1)+'</label><select data-qmask-mode="'+i+'"><option value="subtract" '+(m.mode==='subtract'?'selected':'')+'>Subtract</option><option value="include" '+(m.mode==='include'?'selected':'')+'>Include</option></select><label>Feather % <input type="number" min="0" max="20" step=".5" data-qmask-feather="'+i+'" value="'+m.feather+'"></label><button data-qmask-edit="'+i+'">Edit</button><button data-qmask-delete="'+i+'">×</button></div>').join('');
+  list.innerHTML=s.masks.map((m,i)=>'<div class="qmask-row"><label><input type="checkbox" data-qmask-enable="'+i+'" '+(m.enabled?'checked':'')+'> Mask '+(i+1)+'</label><select data-qmask-mode="'+i+'"><option value="subtract" '+(m.mode==='subtract'?'selected':'')+'>Subtract</option><option value="include" '+(m.mode==='include'?'selected':'')+'>Include</option></select><label>Feather % <input type="number" min="0" max="20" step=".1" data-qmask-feather="'+i+'" value="'+m.feather+'"></label><button data-qmask-edit="'+i+'">Edit</button><button data-qmask-delete="'+i+'">×</button></div>').join('');
   const idx=Number(root.dataset.qmaskSelected||0),m=s.masks[idx];if(!m){ed.innerHTML='';return;}
   const clamp01=v=>Math.max(0,Math.min(1,v));
   const svgNS='http://www.w3.org/2000/svg';

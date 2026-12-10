@@ -1,6 +1,6 @@
 {
   "version": "0.9.9.8",
-  "source": "QLink 0.9.9.8 — lazy media recovery, Blob-backed Visual storage and independent playhead",
-  "bytes": 2178086,
-  "sha256": "6480c9089aaeda4b099f6272e5efcf58c907c13a9742a8cc14b0fe8251bca20c"
+  "source": "QLink — candidate 0.9.9.9: gain, envelope hit testing, audio routing, projection masks and coordinated Stop All",
+  "bytes": 2180670,
+  "sha256": "6433e76d50df569c84ba1a4ef348cbf864178f53f8ec9aa64500dd19c953eafe"
 }
