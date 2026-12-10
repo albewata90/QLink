@@ -2072,7 +2072,7 @@ var dbp=null;
 function db(){if(!dbp)dbp=new Promise(function(res,rej){var r=indexedDB.open('cueaudio',1);r.onupgradeneeded=function(){r.result.createObjectStore('kv')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}});return dbp}
 function idb(mode,fn){return db().then(function(d){return new Promise(function(res,rej){var tx=d.transaction('kv',mode),rq=fn(tx.objectStore('kv'));tx.oncomplete=function(){res(rq&&rq.result)};tx.onerror=function(){rej(tx.error)}})})}
 var volatileStore={};var warnedStorage=false;
-function idbGet(k){return idb('readonly',function(s){return s.get(k)}).then(v=>v===undefined?volatileStore[k]:v).catch(()=>volatileStore[k])}
+function idbGet(k){if(Object.prototype.hasOwnProperty.call(volatileStore,k))return Promise.resolve(volatileStore[k]);return idb('readonly',function(s){return s.get(k)}).then(v=>v===undefined?volatileStore[k]:v).catch(()=>volatileStore[k])}
 function idbSet(k,v){return idb('readwrite',function(s){return s.put(v,k)}).catch(function(){volatileStore[k]=v;if(!warnedStorage){warnedStorage=true;msg('Browser storage unavailable: export the show JSON before closing.')}})}
 function idbDel(k){delete volatileStore[k];return idb('readwrite',function(s){return s.delete(k)}).catch(function(){})}
 var hist=[],hi=-1,bufs={},visualBlobs={},visualUrls={};
@@ -2092,7 +2092,10 @@ async function storeVisualPayload(aid,raw,mime,originalFile=null){
  if(visualUrls[aid]){try{URL.revokeObjectURL(visualUrls[aid])}catch(_){}delete visualUrls[aid]}
  visualBlobs[aid]=blob;
  delete volatileStore[visualWaveKey(aid)];
- try{await idb('readwrite',s=>{s.delete(visualWaveKey(aid));return s.put(blob,aid)});delete volatileStore[aid]}
+ try{await idb('readwrite',s=>{s.delete(visualWaveKey(aid));return s.put(blob,aid)});delete volatileStore[aid];
+  // Read only the disk-backed Blob handle; do not retain the imported File handle.
+  const persisted=await idbGet(aid);if(persisted instanceof Blob&&visualBlobs[aid]===blob)visualBlobs[aid]=persisted;
+ }
  catch(_){volatileStore[aid]=blob;if(!warnedStorage){warnedStorage=true;msg('Browser storage unavailable: export the show JSON before closing.')}}
  try{await window.qlinkDesktop?.registerVisualSource?.(aid,originalFile)}catch(_){}
  return blob;
@@ -4308,7 +4311,8 @@ async function scResetProject(){
  doSave();
  try{await idbSet('show',state());}catch(e){msg('New show cleared, but local storage is unavailable: export your shows as JSON.');return}
  // Release obsolete source assets after saving the new project. MIDI/device preferences are retained.
- await Promise.allSettled([...new Set(oldMedia)].map(idbDel));
+ for(const aid of new Set(oldMedia))window.QLinkVisualMediaFix?.invalidateWaveform?.(aid);
+ await Promise.allSettled([...new Set(oldMedia)].flatMap(aid=>[aid,visualWaveKey(aid)]).map(idbDel));
  msg('New show created · 0 cues · master 100% · cue numbering starts at 1.');
 }
 $('#new').onclick=function(){
@@ -4428,10 +4432,12 @@ fitShowStatus=function(){if(!locked)return;oriFitStatus();const a=$('#now-name')
 
 // Cache decoded video audio only in memory; persisted media remains the original file.
 async function ensureVisualWave(c){
+ // The native desktop patch owns waveform analysis; never decode an entire video as WebAudio at startup.
+ if(window.qlinkDesktop)return;
  if(c.mediaKind!=='video'||c._waveAid===c.mediaAid)return;
  const aid=c.mediaAid;c._waveAid=aid;c._waveBuffer=null;c._wavePeaks=null;c._waveError=false;
  try{const raw=visualBlobs[aid]||await idbGet(aid);if(!raw)return;
- const buffer=await decodeStageAudio(raw.slice(0));if(c.mediaAid!==aid)return;
+ const buffer=await decodeStageAudio(raw instanceof Blob?await raw.arrayBuffer():raw.slice(0));if(c.mediaAid!==aid)return;
  c._waveBuffer=buffer;if(visualEditorCue()===c)renderVisualTimeline();
  }catch(e){c._waveError=true;if(visualEditorCue()===c)renderVisualTimeline()}
 }

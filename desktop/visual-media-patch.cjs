@@ -27,7 +27,7 @@
     cancelJob(pendingWaveforms.get(aid));
     waveformCache.delete(aid);waveformFailures.delete(aid);
     for(const c of allVisual())if(c.mediaAid===aid){
-      c._qlinkWaveReadyAid=null;c._waveAid=null;c._waveBuffer=null;c._wavePeaks=null;c._wavePaintProxy=null;c._waveError=false;c._waveErrorMessage='';
+      c._qlinkWaveReadyAid=null;c._qlinkWaveCheckedShowAid=null;c._waveAid=null;c._waveBuffer=null;c._wavePeaks=null;c._wavePaintProxy=null;c._waveError=false;c._waveErrorMessage='';
     }
     paintCache.clear();
   }
@@ -465,10 +465,12 @@
     }
     if(cue._qlinkWaveReadyAid===aid&&(cue._waveNoAudio||cue._wavePaintProxy?.pk))return;
     if(pendingWaveforms.has(aid))return;
-    if(!waveformEnabled||locked)return;
+    if(!waveformEnabled)return;
+    if(locked&&cue._qlinkWaveCheckedShowAid===aid)return;
+    if(locked)cue._qlinkWaveCheckedShowAid=aid;else cue._qlinkWaveCheckedShowAid=null;
     if(pendingWaveforms.size){
       // Selected cue takes priority; at most one native analysis runs.
-      if(visualEditorCue()?.id===cue.id)for(const job of pendingWaveforms.values())cancelJob(job);
+      if(!locked&&visualEditorCue()?.id===cue.id)for(const job of pendingWaveforms.values())cancelJob(job);
       return;
     }
     if(Date.now()-(waveformFailures.get(aid)?.at||0)<8000)return;
@@ -500,6 +502,7 @@
     const originalPainter=paintStereoPeaks;
     paintStereoPeaks=function(g,c,W,H,start,end){
       const pk=c?.pk,canvas=g?.canvas;
+      if(pk?.qlinkVisual&&!waveformEnabled)return;
       if(!pk?.qlinkVisual||!canvas||!g.drawImage||W<1||H<1)return originalPainter(g,c,W,H,start,end);
       const ratio=Math.max(1,window.devicePixelRatio||1),width=Math.max(1,Math.round(W*ratio)),height=Math.max(1,Math.round(H*ratio));
       const key=[W,H,ratio,start,end,c.dur,c.st,c.en,c.gainDb].join('|'),slot=canvas.id||'visual';
@@ -559,6 +562,8 @@
     if(!toggle){toggle=document.createElement('button');toggle.type='button';toggle.setAttribute('data-qlink-wave-toggle','1');toggle.onclick=()=>setWaveformEnabled(!waveformEnabled);status.append(toggle);}
     const toggleText=waveformEnabled?'Sospendi waveform':'Riprendi waveform';if(toggle.textContent!==toggleText)toggle.textContent=toggleText;
   }
+  // Status progress is updated independently of the waveform canvas.
+  if(typeof setInterval==='function')setInterval(()=>{const c=visualEditorCue();if(!locked&&c&&pendingWaveforms.has(c.mediaAid))showWaveformDiagnostic(c)},250);
   const previousRenderTimeline=renderVisualTimeline;
   renderVisualTimeline=function(...args){
     // The original timeline used the projector video as its playhead source.
