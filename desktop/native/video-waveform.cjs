@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { Worker } = require('node:worker_threads');
 
 const SAMPLE_RATE = 2000;
 const MAX_BYTES = 220 * 1024 * 1024;
@@ -70,24 +71,24 @@ function ffmpegExecutable() {
   return installedPath.replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
 }
 
-async function decodeVideoWaveformFile(filename, durationHint = 0) {
-  const decoder=ffmpegExecutable();
+async function decodeRaw(filename, durationHint, decoder, signal) {
   const args=[
     '-nostdin','-hide_banner','-loglevel','error',
-    '-i',filename,'-map','0:a:0?','-vn','-sn','-dn',
+    '-threads','1','-i',filename,'-map','0:a:0?','-vn','-sn','-dn',
     '-ac','2','-ar',String(SAMPLE_RATE),'-f','s16le','pipe:1'
   ];
   const reducer=makeReducer(durationHint);
   await new Promise((resolve,reject)=>{
-    const child=spawn(decoder,args,{windowsHide:true,stdio:['ignore','pipe','pipe']});
-    let stderr='',done=false;
-    const fail=err=>{if(!done){done=true;reject(err);}};
+    const child=spawn(decoder,args,{windowsHide:true,stdio:['ignore','pipe','pipe'],signal});
+    let stderr='',done=false,spawnError=null;
+    const fail=err=>{spawnError=err;};
     child.stdout.on('data',bytes=>reducer.write(bytes));
     child.stderr.on('data',bytes=>{stderr=(stderr+bytes.toString('utf8')).slice(-3000);});
     child.once('error',fail);
     child.once('close',code=>{
       if(done)return;
       done=true;
+      if(spawnError||signal?.aborted){reject(spawnError||new Error('Waveform analysis cancelled'));return;}
       if(code!==0 && !/does not contain any stream|matches no streams|Output file.*does not contain/i.test(stderr)){
         reject(new Error('Video waveform extraction failed: '+stderr.trim().slice(0,280)));
       }else resolve();
@@ -96,6 +97,33 @@ async function decodeVideoWaveformFile(filename, durationHint = 0) {
   return reducer.finish();
 }
 
+// Worker owns FFmpeg and reduction. Passing source, not PCM, keeps main responsive.
+function decodeVideoWaveformFile(filename,durationHint=0,{signal}={}){
+  if(signal?.aborted)return Promise.reject(new Error('Waveform analysis cancelled'));
+  const workerSource=[
+    "const {parentPort,workerData}=require('node:worker_threads');",
+    "const {spawn}=require('node:child_process');",
+    "const SAMPLE_RATE="+SAMPLE_RATE+",MAX_BINS="+MAX_BINS+";",
+    makeReducer.toString(),decodeRaw.toString(),
+    "const controller=new AbortController();",
+    "parentPort.on('message',m=>{if(m==='cancel')controller.abort()});",
+    "decodeRaw(workerData.filename,workerData.durationHint,workerData.decoder,controller.signal).then(result=>parentPort.postMessage({result}),error=>parentPort.postMessage({error:String(error?.message||error)})).finally(()=>parentPort.close());"
+  ].join('\n');
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker(workerSource,{eval:true,workerData:{filename,durationHint,decoder:ffmpegExecutable()}});
+    let settled=false,result,error;
+    const abort=()=>worker.postMessage('cancel');
+    signal?.addEventListener('abort',abort,{once:true});
+    if(signal?.aborted)abort();
+    worker.on('message',m=>{result=m.result;error=m.error});
+    worker.once('error',e=>{error=e.message;});
+    worker.once('exit',code=>{
+      if(settled)return;settled=true;signal?.removeEventListener('abort',abort);
+      if(signal?.aborted||error||code!==0||!result)reject(new Error(error||'Waveform worker cancelled or exited: '+code));
+      else resolve(result);
+    });
+  });
+}
 async function decodeVideoWaveform(payload,durationHint=0) {
   if(!payload||!Number.isInteger(payload.byteLength)||
      payload.byteLength<1||payload.byteLength>MAX_BYTES)

@@ -1809,7 +1809,7 @@ body.lock .show-wave-panel,body.lock .show-wave-panel *,body.lock .wave-dock,bod
 <script>
 var ctx=null,master=null,cues=[],sel=-1,uid=0,sv=null,an=null,showName='',locked=false,mbuf=null;
 var $=function(s){return document.querySelector(s)};
-var K=['muted','id','type','aid','name','vol','fin','fout','loop','mode','xt','cont','wait','tgt','lvl','ft','stp','st','en','mk','ev','mkv','num','tg','mi','note','bus','gainDb','auto','pan','speed','keepPitch','eqOn','eq','outputId','items','groupMode','groupAdvance','groupDelay','groupIndex','childEdit','mediaKind','mediaMime','mediaAid','visualDuration','visualLoop','visualLayer','visualMute','alpha','visualFit','visualGuides','quad','visualStart','visualEnd','visualFadeIn','visualFadeOut','visualAudioFadeIn','visualAudioFadeOut','visualAlphaAuto','visualAlphaKeys','warpEnabled','warpGrid','visualVolume','visualVolumeAuto','visualVolumeKeys','targetKind','originalName','sourceHint','cropTop','cropRight','cropBottom','cropLeft','flipH','flipV','visualZoom','qlinkQuadZoom','visualLayer','visualShiftH','visualShiftV','visualSoften','hpfOn','hpfFreq','hpfQ','hpfSlope','lpfOn','lpfFreq','lpfQ','lpfSlope','subqRefs','fadeInCurve','fadeOutCurve','visualRotate','visualSpeed','visualKeepPitch','videoOutputId','inputKind','inputMode','inputDeviceId','inputGainDb','inputPan','textContent','textFont','textSize','textColor','textBg','textAlign','textX','textY','textW','textH','textEffect','textSpeed','textDuration','textBold','textItalic','textLayer'];
+var K=['muted','id','type','aid','name','vol','fin','fout','loop','mode','xt','cont','wait','tgt','lvl','ft','stp','dur','st','en','mk','ev','mkv','num','tg','mi','note','bus','gainDb','auto','pan','speed','keepPitch','eqOn','eq','outputId','items','groupMode','groupAdvance','groupDelay','groupIndex','childEdit','mediaKind','mediaMime','mediaAid','visualDuration','visualLoop','visualLayer','visualMute','alpha','visualFit','visualGuides','quad','visualStart','visualEnd','visualFadeIn','visualFadeOut','visualAudioFadeIn','visualAudioFadeOut','visualAlphaAuto','visualAlphaKeys','warpEnabled','warpGrid','visualVolume','visualVolumeAuto','visualVolumeKeys','targetKind','originalName','sourceHint','cropTop','cropRight','cropBottom','cropLeft','flipH','flipV','visualZoom','qlinkQuadZoom','visualLayer','visualShiftH','visualShiftV','visualSoften','hpfOn','hpfFreq','hpfQ','hpfSlope','lpfOn','lpfFreq','lpfQ','lpfSlope','subqRefs','fadeInCurve','fadeOutCurve','visualRotate','visualSpeed','visualKeepPitch','videoOutputId','inputKind','inputMode','inputDeviceId','inputGainDb','inputPan','textContent','textFont','textSize','textColor','textBg','textAlign','textX','textY','textW','textH','textEffect','textSpeed','textDuration','textBold','textItalic','textLayer'];
 function esc(s){return String(s).replace(/[&<>"]/g,function(m){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
 function cn(c){return c.num!==''&&c.num!=null?String(c.num):String(cues.indexOf(c)+1)}
 function fmt(s){s=Math.max(0,s||0);var m=Math.floor(s/60),x=Math.floor(s%60);return m+':'+(x<10?'0':'')+x}
@@ -2072,10 +2072,34 @@ var dbp=null;
 function db(){if(!dbp)dbp=new Promise(function(res,rej){var r=indexedDB.open('cueaudio',1);r.onupgradeneeded=function(){r.result.createObjectStore('kv')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}});return dbp}
 function idb(mode,fn){return db().then(function(d){return new Promise(function(res,rej){var tx=d.transaction('kv',mode),rq=fn(tx.objectStore('kv'));tx.oncomplete=function(){res(rq&&rq.result)};tx.onerror=function(){rej(tx.error)}})})}
 var volatileStore={};var warnedStorage=false;
-function idbGet(k){return idb('readonly',function(s){return s.get(k)}).then(v=>v===undefined?volatileStore[k]:v).catch(()=>volatileStore[k])}
-function idbSet(k,v){return idb('readwrite',function(s){return s.put(v,k)}).catch(function(){volatileStore[k]=v;if(!warnedStorage){warnedStorage=true;msg('Browser storage unavailable: export the show JSON before closing.')}})}
+function idbGet(k){if(Object.prototype.hasOwnProperty.call(volatileStore,k))return Promise.resolve(volatileStore[k]);return idb('readonly',function(s){return s.get(k)}).then(v=>v===undefined?volatileStore[k]:v).catch(()=>volatileStore[k])}
+function idbSet(k,v){return idb('readwrite',function(s){return s.put(v,k)}).then(function(result){delete volatileStore[k];return result}).catch(function(){volatileStore[k]=v;if(!warnedStorage){warnedStorage=true;msg('Browser storage unavailable: export the show JSON before closing.')}})}
 function idbDel(k){delete volatileStore[k];return idb('readwrite',function(s){return s.delete(k)}).catch(function(){})}
 var hist=[],hi=-1,bufs={},visualBlobs={},visualUrls={};
+// Visual originals stay as Blob/File objects, not full JS ArrayBuffers.
+const visualWaveKey=aid=>'qlink-wave-v2:'+aid;
+function idbHas(k){return idb('readonly',s=>s.count(k)).then(n=>n>0||Object.prototype.hasOwnProperty.call(volatileStore,k)).catch(()=>Object.prototype.hasOwnProperty.call(volatileStore,k))}
+function visualPayload(raw,mime){if(raw instanceof Blob)return !mime||raw.type===mime?raw:raw.slice(0,raw.size,mime);return new Blob([raw],{type:mime||'application/octet-stream'})}
+async function readVisualPayload(aid,mime){
+ const raw=await idbGet(aid);if(!raw)return null;
+ const blob=visualPayload(raw,mime);
+ if(!(raw instanceof Blob))await idbSet(aid,blob);
+ return blob;
+}
+async function storeVisualPayload(aid,raw,mime,originalFile=null){
+ const blob=visualPayload(raw,mime);
+ window.QLinkVisualMediaFix?.invalidateWaveform?.(aid);
+ if(visualUrls[aid]){try{URL.revokeObjectURL(visualUrls[aid])}catch(_){}delete visualUrls[aid]}
+ visualBlobs[aid]=blob;
+ delete volatileStore[visualWaveKey(aid)];
+ try{await idb('readwrite',s=>{s.delete(visualWaveKey(aid));return s.put(blob,aid)});delete volatileStore[aid];
+  // Read only the disk-backed Blob handle; do not retain the imported File handle.
+  const persisted=await idbGet(aid);if(persisted instanceof Blob&&visualBlobs[aid]===blob)visualBlobs[aid]=persisted;
+ }
+ catch(_){volatileStore[aid]=blob;if(!warnedStorage){warnedStorage=true;msg('Browser storage unavailable: export the show JSON before closing.')}}
+ try{await window.qlinkDesktop?.registerVisualSource?.(aid,originalFile)}catch(_){}
+ return blob;
+}
 
 const QH_PREFIX='@@QH88:';
 let qhSequence=0;
@@ -2120,6 +2144,40 @@ function hydrateCue(d){if(d.type==='group')d={...d,type:'subq',groupMode:d.group
   if(c.type==='audio'){migrateCue(c,d);var b=bufs[c.aid];if(b){c.buf=b;c.dur=b.duration}}
   return c}
 
+// Legacy show JSON did not serialize Audio duration. Recover only missing
+// metadata, one source at a time, without retaining decoded audio in the cache.
+async function recoverSavedAudioDurations(data,valid=()=>true){
+ const list=[],known=new Map();
+ const visit=d=>{if(d.type==='audio'&&d.aid)list.push(d);(d.items||[]).forEach(visit)};
+ data.forEach(visit);
+ for(const d of list)if(Number(d.dur)>0)known.set(d.aid,Number(d.dur));
+ let changed=false;
+ for(const d of list){
+  if(!valid())return false;
+  if(Number(d.dur)>0)continue;
+  let dur=known.get(d.aid)||bufs[d.aid]?.duration||0;
+  try{
+   if(!dur){
+    const raw=await idbGet(d.aid);
+    if(!raw)continue;
+    const mime=typeof pitchMime==='function'?pitchMime(d.originalName||d.name):'';
+    const audio=document.createElement('audio');
+    if(mime&&audio.canPlayType(mime)){
+     const url=URL.createObjectURL(new Blob([raw],{type:mime}));
+     try{dur=await new Promise(resolve=>{
+      let done=false;const settle=v=>{if(done)return;done=true;clearTimeout(timer);audio.onloadedmetadata=audio.onerror=null;resolve(v)};
+      const timer=setTimeout(()=>settle(0),3000);
+      audio.onloadedmetadata=()=>settle(audio.duration);audio.onerror=()=>settle(0);audio.preload='metadata';audio.src=url;
+     })}finally{audio.removeAttribute('src');audio.load();URL.revokeObjectURL(url)}
+    }
+    if(!Number.isFinite(dur)||dur<=0)dur=(await decodeStageAudio(raw instanceof Blob?await raw.arrayBuffer():raw)).duration;
+   }
+   if(!valid())return false;
+   if(Number.isFinite(dur)&&dur>0){d.dur=dur;known.set(d.aid,dur);changed=true}
+  }catch(e){console.warn('Legacy audio duration unavailable',d.aid,e)}
+ }
+ return {changed};
+}
 function hydrateShow(data){
  const all=[];const visit=d=>{all.push(d);(d.items||[]).forEach(visit)};data.forEach(visit);uid=Math.max(uid,0,...all.map(d=>Number(d.id)||0));
  const result=data.map(hydrateCue);
@@ -2272,7 +2330,7 @@ function remove(c){
 
 /* ---- pannello impostazioni ---- */
 function row(l,h){return '<div class="f"><span>'+l+'</span><div>'+h+'</div></div>'}
-function num(k,c,st){return '<input type="number" data-k="'+k+'" min="0" step="'+(st||0.5)+'" value="'+c[k]+'"> s'}
+function num(k,c,st){return '<input type="number" data-k="'+k+'" min="0" step="'+(st||0.1)+'" value="'+c[k]+'"> s'}
 function sopt(k,val,list){return '<select data-k="'+k+'">'+list.map(function(o){return '<option value="'+o[0]+'"'+(String(val)===String(o[0])?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'}
 function rng(k,c){return '<input type="range" data-k="'+k+'" min="0" max="1" step="0.01" value="'+c[k]+'"><output>'+Math.round(c[k]*100)+'%</output>'}
 
@@ -2329,7 +2387,7 @@ function paintStereoPeaks(g,c,W,H,start,end){
 var wv=null,wvc=null;
 function geo(){
   var c=activeEditorAudio(),W=$('#wf').clientWidth,d=c.dur,st=Math.min(c.st,d);
-  if(!wv||wvc!==c){wv={a:0,b:d};wvc=c}
+  if(!wv||wvc!==c||!(wv.b>wv.a)||(wv.b===.05&&d>.05)){wv={a:0,b:Math.max(.05,d)};wvc=c}
   return{c:c,W:W,H:Math.max(120,Math.round($('#wf').clientHeight||180)),dur:d,st:st,en:c.en>st&&c.en<=d?c.en:d,v0:wv.a,vw:wv.b-wv.a};
 }
 function X(g,t){return(t-g.v0)/g.vw*g.W}
@@ -2351,7 +2409,7 @@ function activeEditorMix(){return activeEditorAudio()||visualEditorCue()}
 function updateDockMix(){updateDockMute();const c=activeEditorMix();const wrap=document.getElementById('dock-mix');if(!wrap)return;wrap.hidden=!c;if(!c)return;const gain=document.getElementById('dock-gain');if(gain&&document.activeElement!==gain)gain.value=c.gainDb;const val=document.getElementById('dock-gain-value');if(val)val.textContent=dbText(c.gainDb);const pan=document.getElementById('dock-pan-knob');if(pan){pan.style.setProperty('--pan-degrees',(c.pan*135)+'deg');pan.setAttribute('aria-valuenow',Math.round(c.pan*100));}const label=document.getElementById('dock-pan-label');if(label)label.textContent=Math.abs(c.pan)<.02?'CENTER':Math.round(Math.abs(c.pan)*100)+'% '+(c.pan<0?'LEFT':'RIGHT')}
 function adjustDockPan(next){const c=activeEditorMix();if(!c||locked)return;c.pan=limit(next,-1,1);if(c.panNode&&ctx)c.panNode.pan.setTargetAtTime(c.pan,ctx.currentTime,.02);updateDockMix();save()}
 $('#dock-gain').addEventListener('input',e=>{const c=activeEditorMix();if(!c||locked)return;c.gainDb=+e.target.value;if(c.gain&&ctx)c.gain.gain.setTargetAtTime(dbToGain(c.gainDb),ctx.currentTime,.02);updateDockMix();drawWF();save()});
-(function(){const knob=$('#dock-pan-knob');let down=null;knob.addEventListener('pointerdown',e=>{if(locked)return;const c=activeEditorMix();if(!c)return;down={x:e.clientX,val:c.pan};knob.setPointerCapture(e.pointerId);e.preventDefault()});knob.addEventListener('pointermove',e=>{if(!down)return;adjustDockPan(down.val+(e.clientX-down.x)/90)});const end=()=>down=null;knob.addEventListener('pointerup',end);knob.addEventListener('pointercancel',end);knob.addEventListener('wheel',e=>{if(!activeEditorMix())return;e.preventDefault();adjustDockPan((activeEditorMix().pan||0)+(e.deltaY<0?.03:-.03))},{passive:false});knob.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const c=activeEditorMix();if(!c)return;adjustDockPan(e.key==='Home'?0:e.key==='End'?1:c.pan+(e.key==='ArrowLeft'?-.02:.02))})})();
+(function(){const knob=$('#dock-pan-knob');let down=null;knob.addEventListener('pointerdown',e=>{if(locked)return;const c=activeEditorMix();if(!c)return;down={x:e.clientX,val:c.pan};knob.setPointerCapture(e.pointerId);e.preventDefault()});knob.addEventListener('pointermove',e=>{if(!down)return;adjustDockPan(down.val+(e.clientX-down.x)/90)});const end=()=>down=null;knob.addEventListener('pointerup',end);knob.addEventListener('pointercancel',end);knob.addEventListener('wheel',e=>{if(!activeEditorMix())return;e.preventDefault();adjustDockPan((activeEditorMix().pan||0)+(e.deltaY<0?.01:-.01))},{passive:false});knob.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const c=activeEditorMix();if(!c)return;adjustDockPan(e.key==='Home'?0:e.key==='End'?1:c.pan+(e.key==='ArrowLeft'?-.01:.01))})})();
 
 function drawWF(){
  if(visualEditorCue()){renderVisualTimeline();return}
@@ -2554,7 +2612,7 @@ function updateMarkerContext(){const target=document.getElementById('wave-marker
 function audioFields(c){
  // Gain and Pan remain immediately accessible; all other controls are grouped by task.
  let h='';
- const playback=row('Speed','<input class="speed-slider" type="range" data-k="speed" min="0.5" max="2" step="0.05" value="'+c.speed+'"><output>'+Number(c.speed).toFixed(2)+'×</output>')+
+ const playback=row('Speed','<input class="speed-slider" type="range" data-k="speed" min="0.5" max="2" step="0.01" value="'+c.speed+'"><output>'+Number(c.speed).toFixed(2)+'×</output>')+
  row('Preserve pitch','<input type="checkbox" data-k="keepPitch"'+(c.keepPitch?' checked':'')+'> Keep musical pitch when changing speed (HTML media path; 0.5–2×)')+
  '<p class="context-hint">Drag the blue Fade In and Fade Out handles on the waveform to set their durations.</p>'+
  '<p class="context-hint">Trim on the waveform with the green/red handles. Use <b>Edit Region</b> for exact times.</p>';
@@ -2966,12 +3024,13 @@ $('#showfile').onchange=async function(e){
   // Decoding complete before replacing running show.
   for(var [aid,b64] of Object.entries(j.audio||{})){
     var ab=b64ToAb(b64),isVisual=(st.cues||[]).some(c=>(c.type==='visual'&&c.mediaAid===aid)||(c.type==='subq'&&(c.items||[]).some(a=>a.type==='visual'&&a.mediaAid===aid)));
-    if(isVisual){visualBlobs[aid]=ab;await idbSet(aid,ab.slice(0))}
+    if(isVisual){await storeVisualPayload(aid,ab)}
     else if(!bufs[aid]){bufs[aid]=await decodeStageAudio(ab);await idbSet(aid,ab.slice(0))}
   }
+  await recoverSavedAudioDurations(st.cues);
   stopAll();applyVideoOutputSettings(st.videoOutput);if(st.mainAudioId!==undefined)mainAudioId=st.mainAudioId;cues=hydrateShow(st.cues);uid=Math.max(uid,st.uid||0,...cues.flatMap(x=>[x.id,...(x.items||[]).map(a=>a.id)]));
   $('#master').value=st.master==null?1:st.master;if(master)master.gain.value=+$('#master').value;
-  setName(st.name||f.name.replace(/\.json$/i,''));sel=cues.length?0:-1;renderList();renderInsp();save();msg('Show opened: '+cues.length+' cue.');setTimeout(checkShowSources,50);
+  setName(st.name||f.name.replace(/\.json$/i,''));sel=cues.length?0:-1;renderList();renderInsp();MediaCache.preload(sel).then(()=>{drawWF();renderInsp();MediaCache.trim()}).catch(console.warn);save();msg('Show opened: '+cues.length+' cue.');setTimeout(checkShowSources,50);
  }catch(err){bufs=oldBuf;applyState(prev);msg('Could not open show: '+err.message)}
 };
 
@@ -3310,15 +3369,15 @@ function normalizedVisual(c){
   if(!Array.isArray(c.warpGrid)||c.warpGrid.length!==25){const old=c.warpGrid;c.warpGrid=Array.from({length:25},(_,i)=>[(i%5)/4,Math.floor(i/5)/4]);if(Array.isArray(old)&&old.length===16){c.warpGrid=c.warpGrid.map(([u,v])=>{let x=u*3,y=v*3,ix=Math.min(2,Math.floor(x)),iy=Math.min(2,Math.floor(y)),fx=x-ix,fy=y-iy;let a=old[iy*4+ix],b=old[iy*4+ix+1],d=old[(iy+1)*4+ix],e=old[(iy+1)*4+ix+1];return [0,1].map(k=>(1-fx)*(1-fy)*a[k]+fx*(1-fy)*b[k]+(1-fx)*fy*d[k]+fx*fy*e[k])})}}
   c.warpGrid=c.warpGrid.map((v,i)=>Array.isArray(v)&&v.length===2?v.map(n=>limit(n,-.35,1.35)):[(i%5)/4,Math.floor(i/5)/4]);
 }
-function visualSource(c){if(!c?.mediaAid)return '';if(visualUrls[c.mediaAid])return visualUrls[c.mediaAid];let raw=visualBlobs[c.mediaAid];if(!raw)return '';let mime=c.mediaMime||'application/octet-stream';return visualUrls[c.mediaAid]=URL.createObjectURL(new Blob([raw],{type:mime}))}
+function visualSource(c){if(!c?.mediaAid)return '';if(visualUrls[c.mediaAid])return visualUrls[c.mediaAid];const raw=visualBlobs[c.mediaAid];if(!raw)return '';const blob=visualPayload(raw,c.mediaMime);visualBlobs[c.mediaAid]=blob;return visualUrls[c.mediaAid]=URL.createObjectURL(blob)}
 async function importVisual(f){
  const kind=visualMime(f);if(!kind)throw new Error('Unsupported media type');
  const ext=(f.name.split('.').pop()||'').toLowerCase(),mime=(f.type||VISUAL_MIME[ext]||'application/octet-stream');
  if(f.size>200*1048576)msg('Large visual ('+(f.size/1048576).toFixed(0)+' MB): browser export and memory use may be heavy.');
  if(ext==='avi'&&!document.createElement('video').canPlayType(mime))console.warn('LinQ: AVI imported, but Chromium may not decode its video codec. Convert to MP4 H.264 for playback.');
- let raw=await f.arrayBuffer(),c=base('visual');c.name=f.name.replace(/\.[^.]+$/,'');c.originalName=f.name;c.sourceHint='Imported via browser';c.mediaKind=kind;c.mediaMime=mime;
- c.mediaAid='v'+Date.now()+Math.random().toString(36).slice(2,8);visualBlobs[c.mediaAid]=raw;
- await idbSet(c.mediaAid,raw.slice(0));c.visualDuration=kind==='image'?10:30;return c;
+ let c=base('visual');c.name=f.name.replace(/\.[^.]+$/,'');c.originalName=f.name;c.sourceHint='Imported via browser';c.mediaKind=kind;c.mediaMime=mime;
+ c.mediaAid='v'+Date.now()+Math.random().toString(36).slice(2,8);
+ await storeVisualPayload(c.mediaAid,f,mime,f);c.visualDuration=kind==='image'?10:30;return c;
 }
 async function addVisualFiles(files){
  if(locked)return;let count=0;
@@ -4071,7 +4130,7 @@ async function checkShowSources(){
  async function available(id,inMemory){
   if(inMemory)return true;
   if(!id)return false;
-  try{return !!(await idbGet(id))}catch(_){return false}
+  try{return await idbHas(id)}catch(_){return false}
  }
  for(const c of cues){
   const items=c.type==='subq'?(c.items||[]):[c];
@@ -4089,7 +4148,14 @@ async function checkShowSources(){
  msg('File check: '+missing.length+' missing source(s).');
 }
 // Keep visual alpha/audio envelopes and playback head synchronized without redrawing Audio waveform.
-setInterval(()=>{if(VisualEngine.currentId!==null){VisualEngine.tick();if(cues[sel]?.type==='visual'&&!locked)renderVisualTimeline()}if(videoOutputSettings.warpEnabled)GlobalWarpRenderer.render()},40);
+let visualReadoutAt=0;
+setInterval(()=>{if(VisualEngine.currentId!==null){VisualEngine.tick();
+ const c=visualEditorCue(),now=performance.now();
+ if(c?.type==='visual'&&!locked&&VisualEngine.has(c)&&now-visualReadoutAt>120){
+  visualReadoutAt=now;const n=$('#visual-timeline-readout'),elapsed=ctx?Math.max(0,ctx.currentTime-c.t0):0;
+  if(n)n.textContent=fmt(elapsed)+' / '+(c.mediaKind==='image'?'HOLD':fmt(span(c)));
+ }
+}if(videoOutputSettings.warpEnabled)GlobalWarpRenderer.render()},40);
 window.addEventListener('resize',()=>{if(!locked){drawEq();renderVisualTimeline()}}, {passive:true});
 
 /* ---- restore previous show (cancel-safe) ---- */
@@ -4099,30 +4165,11 @@ window.addEventListener('resize',()=>{if(!locked){drawEq();renderVisualTimeline(
   const snapshot=await idbGet('show');
   if(epoch!==stagecueResetEpoch)return;
   if(snapshot&&Array.isArray(snapshot.cues)){
-   const recoveredBuffers={};
-   const all=[];
-   function gather(d){if(d.type==='audio'&&d.aid)all.push(d);(d.items||[]).forEach(gather)}
-   snapshot.cues.forEach(gather);
-   for(const d of all){
-    if(epoch!==stagecueResetEpoch)return;
-    if(bufs[d.aid]||recoveredBuffers[d.aid])continue;
-    try{
-     const ab=await idbGet(d.aid);
-     if(epoch!==stagecueResetEpoch)return;
-     if(ab){const decoded=await decodeStageAudio(ab);if(epoch!==stagecueResetEpoch)return;recoveredBuffers[d.aid]=decoded;}
-    }catch(e){if(epoch!==stagecueResetEpoch)return;msg('Missing file: '+d.name)}
-   }
-   const recoveredVisuals={};
-   const gatherVisual=d=>{if(d.type==='visual'&&d.mediaAid)recoveredVisuals[d.mediaAid]=null;(d.items||[]).forEach(gatherVisual)};
-   snapshot.cues.forEach(gatherVisual);
-   for(const aid of Object.keys(recoveredVisuals)){
-    const raw=await idbGet(aid);
-    if(epoch!==stagecueResetEpoch)return;
-    if(raw)recoveredVisuals[aid]=raw;
-   }
+   // Restore metadata; upgrade old shows that lack Audio durations once.
+   const upgraded=await recoverSavedAudioDurations(snapshot.cues,()=>epoch===stagecueResetEpoch);
+   if(!upgraded||epoch!==stagecueResetEpoch)return;
+   if(upgraded.changed)await idbSet('show',snapshot);
    if(epoch!==stagecueResetEpoch)return;
-   Object.assign(bufs,recoveredBuffers);
-   for(const [aid,raw] of Object.entries(recoveredVisuals))if(raw)visualBlobs[aid]=raw;
    uid=snapshot.uid||0;showName=snapshot.name||'';
    applyVideoOutputSettings(snapshot.videoOutput);
    if(snapshot.mainAudioId!==undefined)mainAudioId=snapshot.mainAudioId;
@@ -4136,6 +4183,7 @@ window.addEventListener('resize',()=>{if(!locked){drawEq();renderVisualTimeline(
  }catch(e){if(epoch!==stagecueResetEpoch)return;msg('Autosave recovery unavailable: export the JSON show for safety.')}
  if(epoch!==stagecueResetEpoch)return;
  renderList();renderInsp();$('#sname').textContent=showName?'· '+showName:'';
+ MediaCache.preload(sel).then(()=>{if(epoch===stagecueResetEpoch){drawWF();renderInsp();MediaCache.trim()}}).catch(console.warn);
  hist=[JSON.stringify(state())];hi=0;
  if(cues.length)setTimeout(()=>{if(epoch===stagecueResetEpoch)checkShowSources()},100);
  try{const mm=await idbGet('midimap');if(mm)mmap=mm;const edges=await idbGet('linq-midi-edges');if(edges)Object.assign(linqMidiEdges,edges);const mc=await idbGet('midicfg');if(mc)mcfg=mc;if(Object.keys(mmap).length||mcfg.out)midiOn(true)}catch(e){}
@@ -4302,7 +4350,8 @@ async function scResetProject(){
  doSave();
  try{await idbSet('show',state());}catch(e){msg('New show cleared, but local storage is unavailable: export your shows as JSON.');return}
  // Release obsolete source assets after saving the new project. MIDI/device preferences are retained.
- await Promise.allSettled([...new Set(oldMedia)].map(idbDel));
+ for(const aid of new Set(oldMedia))window.QLinkVisualMediaFix?.invalidateWaveform?.(aid);
+ await Promise.allSettled([...new Set(oldMedia)].flatMap(aid=>[aid,visualWaveKey(aid)]).map(idbDel));
  msg('New show created · 0 cues · master 100% · cue numbering starts at 1.');
 }
 $('#new').onclick=function(){
@@ -4422,10 +4471,12 @@ fitShowStatus=function(){if(!locked)return;oriFitStatus();const a=$('#now-name')
 
 // Cache decoded video audio only in memory; persisted media remains the original file.
 async function ensureVisualWave(c){
+ // The native desktop patch owns waveform analysis; never decode an entire video as WebAudio at startup.
+ if(window.qlinkDesktop)return;
  if(c.mediaKind!=='video'||c._waveAid===c.mediaAid)return;
  const aid=c.mediaAid;c._waveAid=aid;c._waveBuffer=null;c._wavePeaks=null;c._waveError=false;
  try{const raw=visualBlobs[aid]||await idbGet(aid);if(!raw)return;
- const buffer=await decodeStageAudio(raw.slice(0));if(c.mediaAid!==aid)return;
+ const buffer=await decodeStageAudio(raw instanceof Blob?await raw.arrayBuffer():raw.slice(0));if(c.mediaAid!==aid)return;
  c._waveBuffer=buffer;if(visualEditorCue()===c)renderVisualTimeline();
  }catch(e){c._waveError=true;if(visualEditorCue()===c)renderVisualTimeline()}
 }
@@ -4559,7 +4610,7 @@ renderVisualTimeline=function(){
  const video=playing?VisualEngine.mediaFor(c):null;
  const elapsed=playing&&ctx?Math.max(0,ctx.currentTime-c.t0):0;
  const position=playing?(c.mediaKind==='video'?(video?.readyState>=1?video.currentTime:visualStart(c)+elapsed):visualStart(c)+elapsed):c.previewTime;
- if(Number.isFinite(position)){g.fillStyle='#ecf7ff';g.fillRect(x(position),0,1.5,H)}
+ if(!playing&&Number.isFinite(position)){g.fillStyle='#ecf7ff';g.fillRect(x(position),0,1.5,H)}
  g.fillStyle='#a5b9d1';g.font='11px Segoe UI';g.textAlign='right';g.fillText(c.mediaKind==='image'?'∞ HOLD':fmt(v1),W-12,H-3);
  $('#visual-timeline-readout').textContent=playing?fmt(elapsed)+' / '+(c.mediaKind==='image'?'HOLD':fmt(span(c))):(c.mediaKind==='image'?'HOLD':fmt(span(c)));
 };
@@ -5125,7 +5176,7 @@ const linqVisualRefresh=VisualEngine.refresh.bind(VisualEngine);VisualEngine.ref
 const linqFillVisual=fillVisual;fillVisual=function(el,c){linqFillVisual(el,c);linqRefreshRotation(c)};
 // Dock Speed & preserve pitch are shared by Audio and Visual. Speed is available via click / keyboard.
 function linqDockSpeed(){const a=linqEditorCue(),c=activeEditorMix();for(const row of [$('#wfcard .wave-master-heading'),$('#visual-timeline .visual-wave-heading')]){
- if(!row)continue;const host=row.querySelector('.wfb')||row;if(!host.querySelector('.linq-dock-speed'))host.insertAdjacentHTML('afterbegin','<span class="linq-dock-speed">SPEED <input type="number" data-dock-speed="1" min="0.5" max="2" step="0.05" title="Playback speed"><label title="Keep pitch"><input type="checkbox" data-dock-pitch="1"> Pitch</label></span>');
+ if(!row)continue;const host=row.querySelector('.wfb')||row;if(!host.querySelector('.linq-dock-speed'))host.insertAdjacentHTML('afterbegin','<span class="linq-dock-speed">SPEED <input type="number" data-dock-speed="1" min="0.5" max="2" step="0.01" title="Playback speed"><label title="Keep pitch"><input type="checkbox" data-dock-pitch="1"> Pitch</label></span>');
  const box=host.querySelector('.linq-dock-speed');const show=c&&((row.closest('#wfcard')&&c.type==='audio')||(row.closest('#visual-timeline')&&c.type==='visual'));
  box.hidden=!show;if(show){box.querySelector('[data-dock-speed]').value=c.type==='visual'?c.visualSpeed||1:c.speed||1;box.querySelector('[data-dock-pitch]').checked=c.type==='visual'?!!c.visualKeepPitch:!!c.keepPitch}
  }}
@@ -6062,7 +6113,7 @@ ensureAutomationToggle();
 
 // Playback speed in percent; underlying audio engine continues to use a 0.5..2 ratio.
 function showPercent(root){each('[data-k="speed"], [data-k="visualSpeed"]',root).forEach(n=>{const val=n.dataset.k==='speed'?Number(cues[sel]?.speed||1):Number(cues[sel]?.visualSpeed||1);
- n.dataset.qlinkSpeed=n.dataset.k;n.removeAttribute('data-k');n.min='50';n.max='200';n.step='5';n.value=String(Math.round(val*100));n.nextElementSibling&&(n.nextElementSibling.textContent=Math.round(val*100)+'%');
+ n.dataset.qlinkSpeed=n.dataset.k;n.removeAttribute('data-k');n.min='50';n.max='200';n.step='1';n.value=String(Math.round(val*100));n.nextElementSibling&&(n.nextElementSibling.textContent=Math.round(val*100)+'%');
  });}
 const oldRenderInsp=renderInsp;
 renderInsp=function(...args){const r=oldRenderInsp(...args),root=el('#insp'),c=cues[sel];if(!c||!root)return r;
@@ -6086,7 +6137,7 @@ el('#insp')?.addEventListener('input',e=>{const x=e.target;if(x.dataset.qlinkSpe
 },true);
 // Dock speed field: display 100% for normal playback, update without losing other cue parameters.
 const oldDockSpeed=typeof linqDockSpeed==='function'?linqDockSpeed:null;
-function percentDock(){each('[data-dock-speed]').forEach(n=>{const c=activeEditorMix();if(!c)return;n.value=String(Math.round((c.type==='visual'?(c.visualSpeed||1):(c.speed||1))*100));n.min='50';n.max='200';n.step='5';n.title='Playback speed (%): 100% is normal';if(!n.nextElementSibling?.classList?.contains('qlink-percent-unit')){const unit=document.createElement('span');unit.className='qlink-percent-unit';unit.textContent='%';n.insertAdjacentElement('afterend',unit)}})}
+function percentDock(){each('[data-dock-speed]').forEach(n=>{const c=activeEditorMix();if(!c)return;n.value=String(Math.round((c.type==='visual'?(c.visualSpeed||1):(c.speed||1))*100));n.min='50';n.max='200';n.step='1';n.title='Playback speed (%): 100% is normal';if(!n.nextElementSibling?.classList?.contains('qlink-percent-unit')){const unit=document.createElement('span');unit.className='qlink-percent-unit';unit.textContent='%';n.insertAdjacentElement('afterend',unit)}})}
 if(oldDockSpeed)linqDockSpeed=function(...args){const v=oldDockSpeed(...args);percentDock();return v};
 window.addEventListener('change',e=>{const n=e.target;if(!n.matches?.('[data-dock-speed]'))return;e.stopImmediatePropagation();const c=activeEditorMix();if(!c||locked)return;const value=clamp(n.value,50,200)/100;c[c.type==='visual'?'visualSpeed':'speed']=value;if(c.type==='visual')VisualEngine.refresh(c);else if(c.src){const pos=audioPosition(c);play(c,0,pos,true,c.aud)}save()},true);
 
@@ -6854,7 +6905,7 @@ function mediaInventory(){const out=new Map();for(const c of cues.flatMap(c=>[c,
  }return [...out.values()]}
 function safeFilename(s){return String(s||'media.bin').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,120)}
 async function exportBundle(){if(locked)return;const files=[],medias=[];files.push({name:'show.json',data:enc.encode(JSON.stringify(state()))});
- for(const x of mediaInventory()){const raw=await idbGet(x.aid),backup=visualBlobs[x.aid];const bytes=raw?new Uint8Array(raw):backup?new Uint8Array(backup):null;if(!bytes)throw Error('Missing media: '+x.name);
+ for(const x of mediaInventory()){const raw=(await idbGet(x.aid))||visualBlobs[x.aid];const bytes=raw?new Uint8Array(raw instanceof Blob?await raw.arrayBuffer():raw):null;if(!bytes)throw Error('Missing media: '+x.name);
   const path='media/'+safeFilename(x.aid)+'_'+safeFilename(x.name);files.push({name:path,data:bytes});medias.push({...x,path})}
  files.push({name:'manifest.json',data:enc.encode(JSON.stringify({format:'QLink-Bundle',version:1,appVersion:Q.version,exportedAt:new Date().toISOString(),media:medias},null,2))});
  files.push({name:'README.txt',data:enc.encode('QLink show bundle\n\nOpen with QLink > File > Import Bundle.\nContains show data, projection surfaces and associated media.\n')});
@@ -6867,7 +6918,7 @@ async function importBundle(file){const arc=zipRead(await file.arrayBuffer()),me
   const b=bytes.slice().buffer;pending.push({item,buffer:b,decoded:item.kind==='audio'?await decodeStageAudio(b.slice(0)):null});
  }
  // Replace live show only after validation/decode, keeping the original if any ZIP entry is invalid.
- stopAll();for(const p of pending){await idbSet(p.item.aid,p.buffer.slice(0));if(p.item.kind==='audio')bufs[p.item.aid]=p.decoded;else visualBlobs[p.item.aid]=p.buffer}
+ stopAll();for(const p of pending){if(p.item.kind==='audio'){await idbSet(p.item.aid,p.buffer);bufs[p.item.aid]=p.decoded}else await storeVisualPayload(p.item.aid,p.buffer,p.item.mime)}
  applyVideoOutputSettings(show.videoOutput||{});if(show.mainAudioId!==undefined)mainAudioId=show.mainAudioId;
  cues=hydrateShow(show.cues);uid=Math.max(uid,show.uid||0,...cues.flatMap(c=>[c.id,...(c.items||[]).map(x=>x.id)]));
  const input=$q('#master');if(input){input.value=show.master??1;if(master)master.gain.value=+input.value}
@@ -8014,7 +8065,7 @@ function frameCursor(){
    if(id==='wf'){
     const c=activeEditorAudio();if(c?.src&&ctx){const g=geo();ratio=(audioPosition(c)-g.v0)/g.vw;}
    }else if(id==='visual-timeline-canvas'){
-    const c=visualEditorCue(),m=c&&VisualEngine.mediaFor(c);if(c&&m){const v=c._timelineView||{a:0,b:c.visualDuration||visualEnd(c)},p=m.currentTime;ratio=(p-v.a)/(v.b-v.a)}
+    const c=visualEditorCue(),m=c&&VisualEngine.mediaFor(c);if(c&&VisualEngine.has(c)){const v=c._timelineView||{a:0,b:c.visualDuration||visualEnd(c)},p=window.QLinkVisualMediaFix?.position?.(c)??m?.currentTime??c.previewTime;ratio=(p-v.a)/(v.b-v.a)}
    }else if(locked){
     let c=null;const selected=window.QLink?.selectedShowMedia||null;
     if(selected)c=cues.find(x=>String(x.id)===String(selected))||cues.flatMap(x=>x.items||[]).find(x=>String(x.id)===String(selected));
@@ -8473,12 +8524,7 @@ window.QLinkSafety={backup,check,diagnostics:()=>({issues:check(),log:[...log]})
   if(!id)return false;
   if(c.type==='visual'&&visualBlobs[id])return true;
   if(c.type==='audio'&&(c.buf||bufs[id])){if(!c.buf)c.buf=bufs[id];return true}
-  try{
-   const raw=await idbGet(id);if(!raw)return false;
-   if(c.type==='visual'){visualBlobs[id]=raw;return true}
-   const decoded=await decodeStageAudio(raw.slice(0));
-   bufs[id]=decoded;c.buf=decoded;c.dur=decoded.duration;c.pk=null;return true;
-  }catch(err){console.warn('Media cache recovery:',c.name,err);return false}
+  try{return await idbHas(id)}catch(err){console.warn('Media presence check:',c.name,err);return false}
  };
  const getMissing=async()=>{
   const broken=[];for(const c of allMedia())if(!await hasSource(c))broken.push(c);
@@ -8536,8 +8582,8 @@ window.QLinkSafety={backup,check,diagnostics:()=>({issues:check(),log:[...log]})
     if(c.type==='visual'){
      const kind=visualMime(f);if(!kind)throw Error('Unsupported visual format');
      const aid=c.mediaAid||('v'+Date.now().toString(36)+Math.random().toString(36).slice(2,7));
-     const ab=await f.arrayBuffer(),ext=(f.name.split('.').pop()||'').toLowerCase();
-     visualBlobs[aid]=ab;await idbSet(aid,ab.slice(0));
+     const ext=(f.name.split('.').pop()||'').toLowerCase();
+     await storeVisualPayload(aid,f,f.type||VISUAL_MIME[ext],f);
      if(visualUrls[aid]){URL.revokeObjectURL(visualUrls[aid]);delete visualUrls[aid]}
      Object.assign(c,{mediaAid:aid,mediaKind:kind,mediaMime:f.type||VISUAL_MIME[ext]||'application/octet-stream',_waveAid:null,_waveBuffer:null,_wavePeaks:null,_waveError:false});
     }else{
@@ -8661,8 +8707,8 @@ window.QLinkSafety={backup,check,diagnostics:()=>({issues:check(),log:[...log]})
   if(visualBlobs[id])return true;
   if(!pendingSources.has(id)){
    pendingSources.set(id,(async()=>{
-    const raw=await idbGet(id);
-    if(!raw||!raw.byteLength)throw new Error('Missing source file: '+(c.originalName||c.name));
+    const raw=await readVisualPayload(id,c.mediaMime);
+    if(!raw||!raw.size)throw new Error('Missing source file: '+(c.originalName||c.name));
     visualBlobs[id]=raw;
     stats.cacheLoads++;
     // A selected saved Visual may have been rendered before its Blob was ready.
@@ -8680,6 +8726,25 @@ window.QLinkSafety={backup,check,diagnostics:()=>({issues:check(),log:[...log]})
   try{await pendingSources.get(id);return c.mediaAid===id&&!!visualBlobs[id]}
   catch(err){stats.cacheFailures++;throw err}
  }
+ q.ensureSource=ensureSource;
+ const oldMount=mountVisualEditor;
+ mountVisualEditor=function(c){
+  const value=oldMount(c);
+  if(needsSource(c))ensureSource(c).catch(err=>console.warn('Visual preview source:',err));
+  return value;
+ };
+ // Retain selected/adjacent media while idle. Active/outgoing players are never evicted.
+ setInterval(()=>{
+  if(locked||pendingSources.size||pendingStarts.size||VisualEngine.layers.size||
+     (VisualEngine.outgoing||[]).length||window.QLinkVisualMediaFix?.status?.().audioPlayers)return;
+  const keep=new Set();
+  for(let i=Math.max(0,sel-1);i<=Math.min(cues.length-1,sel+1);i++)for(const c of flat(cues[i]))if(isVisual(c))keep.add(c.mediaAid);
+  for(const aid of Object.keys(visualBlobs))if(!keep.has(aid)){
+   if(visualUrls[aid]){try{URL.revokeObjectURL(visualUrls[aid])}catch(_){}delete visualUrls[aid]}
+   delete visualBlobs[aid];
+  }
+  MediaCache.trim();
+ },5000);
  function reportFailure(c,error){
   const detail=String(error?.message||error||'Unknown error');
   console.warn('QLink visual source:',c?.name,detail);

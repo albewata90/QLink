@@ -57,13 +57,13 @@ function event(override) {
   };
 }
 
-test('0.9.9.7 renderer patch is valid JavaScript and is injected in the Electron main world', () => {
+test('0.9.9.8 renderer patch is valid JavaScript and is injected in the Electron main world', () => {
   assert.doesNotThrow(() => new vm.Script(patch));
   const main = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'main.cjs'), 'utf8');
   assert.match(main, /webContents\.on\('did-finish-load'/);
   assert.match(main, /executeJavaScript\(script, true\)/);
   assert.match(main, /isApplicationURL\(win\.webContents\.getURL\(\)\)/);
-  assert.match(patch, /0\.9\.9\.7/);
+  assert.match(patch, /0\.9\.9\.8/);
 });
 
 test('Space triggers exactly one GO with a focused range control, not with text entry or repeats', () => {
@@ -114,4 +114,12 @@ test('Wheel directly over a trigger marker nudges its timestamp', () => {
   assert.equal(f.marker.t, 2.01);
   assert.equal(ev.defaultPrevented, true);
   assert.equal(f.waves, 1);
+});
+test('Gain wheel is fine even with Shift, and coarse legacy controls are capped',()=>{
+ const f=fixture();
+ for(const [step,shift,expected] of [['0.5',false,'0.5'],['0.5',true,'0.5'],['5',false,'1'],['5',true,'1']]){
+  const input={type:'range',value:'0',min:'-60',max:'30',step,disabled:false,readOnly:false,dispatchEvent(){}};
+  const ev=event({deltaY:-120,shiftKey:shift,target:{closest(selector){return selector.startsWith('input[')?input:null}}});
+  f.handlers.document.wheel(ev);assert.equal(input.value,expected);
+ }
 });

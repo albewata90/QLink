@@ -110,3 +110,7 @@ Release correttiva, **non** versione stabile 1.0.
 - **Test:** regressioni su chunk IPC ordinati e limitati, decoder FFmpeg per MP4 con AAC, fade dello Stop All, precisione dei controlli, più test reale Electron che misura pixel della waveform sulla canvas della Visual selezionata.
 
 Lo storico degli show esistenti non è modificato. La v1.0 è riservata alla prima release stabilizzata dopo collaudo pratico. L'issue della firma digitale SmartScreen (#19) richiede ancora una identità verificata e un certificato/servizio di firma: resta aperta.
+
+## QLink 0.9.9.8 — performance candidate
+
+The Windows installer is gated on unit, native decoder and real Electron performance tests. Visual source recovery is lazy, media are stored as Blobs, waveform peaks persist per media, and analysis is serialized and cancellable. Existing audio/video transport is retained. Physical Windows testing with the user's show is still required; no release is marked stable until that passes.

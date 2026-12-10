@@ -1,6 +1,6 @@
 {
-  "version": "0.9.9.1",
-  "source": "QLink 0.9.9.1 — Electron 45 Visual Output sandbox fix and Preflight UI removal",
-  "bytes": 2173821,
-  "sha256": "e0dc193359613d87b43c19090eff5e109b8d8f8ffc13283ab59837c3d457c0b7"
+  "version": "0.9.9.8",
+  "source": "QLink 0.9.9.8 — lazy media recovery, Blob-backed Visual storage and independent playhead",
+  "bytes": 2178086,
+  "sha256": "6480c9089aaeda4b099f6272e5efcf58c907c13a9742a8cc14b0fe8251bca20c"
 }

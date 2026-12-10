@@ -3,7 +3,7 @@
   "productName": "QLink",
   "version": "0.9.9",
   "private": true,
-  "description": "QLink show control for Windows (desktop version 0.9.9.7)",
+  "description": "QLink show control for Windows (desktop version 0.9.9.8)",
   "main": "desktop/main.cjs",
   "license": "UNLICENSED",
   "engines": {
@@ -16,7 +16,8 @@
     "dist:win": "electron-builder --win --x64 --publish never",
     "prestart": "node scripts/generate-icons.cjs",
     "predist:win": "node scripts/generate-icons.cjs",
-    "smoke:visual-waveform": "electron tests/electron-waveform-smoke.cjs"
+    "smoke:visual-waveform": "electron tests/electron-waveform-smoke.cjs",
+    "smoke:shutdown": "electron tests/electron-shutdown-smoke.cjs"
   },
   "devDependencies": {
     "electron": "45.4.1",
@@ -25,7 +26,7 @@
   "build": {
     "appId": "io.qlink.showcontrol",
     "productName": "QLink",
-    "buildVersion": "0.9.9.7",
+    "buildVersion": "0.9.9.8",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -57,7 +58,7 @@
       ]
     },
     "nsis": {
-      "artifactName": "QLink-Setup-0.9.9.7-${arch}.${ext}",
+      "artifactName": "QLink-Setup-0.9.9.8-${arch}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
@@ -68,7 +69,7 @@
       "installerHeaderIcon": "build/qlink.ico"
     },
     "portable": {
-      "artifactName": "QLink-Portable-0.9.9.7-${arch}.${ext}"
+      "artifactName": "QLink-Portable-0.9.9.8-${arch}.${ext}"
     },
     "asarUnpack": [
       "node_modules/ffmpeg-static/ffmpeg.exe"

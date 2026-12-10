@@ -12,6 +12,7 @@ const { capabilities } = require('./native/engines.cjs');
 const { decodeVideoWaveform, MAX_BYTES } = require('./native/video-waveform.cjs');
 const { createVideoWaveformSessions } = require('./native/video-waveform-stream.cjs');
 const waveformSessions = createVideoWaveformSessions();
+let shutdownComplete=false,shutdownPending=false;
 
 // A standard, secure, stable origin keeps QLink's IndexedDB media cache and
 // localStorage available across application restarts. No HTTP server or Edge.
@@ -114,7 +115,7 @@ function installPermissions() {
 
 function createMainWindow() {
   const win = new BrowserWindow({
-    title: 'QLink 0.9.9.7',
+    title: 'QLink 0.9.9.8',
     width: 1480,
     height: 920,
     minWidth: 980,
@@ -135,17 +136,19 @@ function createMainWindow() {
       spellcheck: false
     }
   });
+  const waveformOwner=win.webContents.id;
   configureNavigation(win.webContents);
-  // Apply the small 0.9.9.7 patch after all original HTML scripts have loaded.
-  // The original renderer remains unchanged and checksum-verified.
+  // Apply the small 0.9.9.8 patch after all original HTML scripts have loaded.
+  // The renderer source and its manifest are checksum-verified before packaging.
   win.webContents.on('did-finish-load', () => {
-    if (!isApplicationURL(win.webContents.getURL())) return;
+    if (win.isDestroyed() || win.webContents.isDestroyed() || !isApplicationURL(win.webContents.getURL())) return;
     // Install after HTML initialization, preserving native show-control logic.
     // Apply the existing controls patch before Automation/Show refinements.
     (async () => {
       for (const filename of ['renderer-patch.cjs', 'automation-ui-patch.cjs', 'visual-media-patch.cjs', 'curve-preview-patch.cjs', 'precision-ui-patch.cjs']) {
         const script = fs.readFileSync(path.join(__dirname, filename), 'utf8');
-        await win.webContents.executeJavaScript(script, true);
+        if(win.isDestroyed()||win.webContents.isDestroyed())return;
+         await win.webContents.executeJavaScript(script, true);
       }
     })().catch(err => console.error('QLink desktop renderer patch failed:', err));
   });
@@ -153,9 +156,9 @@ function createMainWindow() {
     // QLink's current output uses about:blank + document.write(), unchanged.
     configureNavigation(child.webContents);
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {if(!win.isDestroyed())win.show();});
   win.on('closed', () => {
-    waveformSessions.disposeOwner(win.webContents.id).catch(console.error);
+    waveformSessions.disposeOwner(waveformOwner).catch(console.error);
     if (mainWindow === win) mainWindow = null;
   });
   win.loadURL(APP_URL);
@@ -207,8 +210,11 @@ app.whenReady().then(() => {
       throw Error('QLink waveform: request outside application origin');
     return event.sender.id;
   };
-  ipcMain.handle('qlink:waveform-begin',(event,size)=>
-    waveformSessions.begin(owner(event),size));
+  ipcMain.handle('qlink:waveform-register',(event,aid,filename,size,mtime)=>waveformSessions.register(owner(event),aid,filename,size,mtime));
+  ipcMain.handle('qlink:waveform-direct',(event,aid,hint)=>waveformSessions.direct(owner(event),aid,Number.isFinite(hint)?Math.max(0,Math.min(36000,hint)):0));
+  ipcMain.handle('qlink:waveform-cancel-aid',(event,aid)=>waveformSessions.cancelAid(owner(event),aid));
+  ipcMain.handle('qlink:waveform-begin',(event,size,aid)=>
+    waveformSessions.begin(owner(event),size,aid));
   ipcMain.handle('qlink:waveform-append',(event,token,offset,chunk)=>
     waveformSessions.append(owner(event),token,offset,chunk));
   ipcMain.handle('qlink:waveform-finish',(event,token,hint)=>
@@ -223,5 +229,10 @@ app.whenReady().then(() => {
   app.quit();
 });
 
+app.on('before-quit',event=>{
+  if(shutdownComplete)return;
+  event.preventDefault();if(shutdownPending)return;shutdownPending=true;
+  waveformSessions.disposeAll().catch(console.error).finally(()=>{shutdownComplete=true;app.quit();});
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) mainWindow = createMainWindow(); });

@@ -242,3 +242,31 @@ test('Wave decoder errors are shown with a useful diagnostic and can be retried'
   assert.equal(f.cue._waveError,false);
   assert.equal(f.cue._wavePeaks.pk.n,1);
 });
+
+test('Waveform cache hit does not upload source again, and is shared by duplicate cues',async()=>{
+ const f=fixture(),storage=new Map();f.env.idbSet=async(k,v)=>storage.set(k,v);
+ f.env.idbGet=async k=>storage.get(k);
+ f.engine.start(f.cue);await new Promise(setImmediate);
+ assert.equal(storage.get('qlink-wave-v2:v001').format,2);
+ const prev=f.window.QLinkVisualMediaFix.status().metrics.uploadedBytes;
+ f.window.QLinkVisualMediaFix.invalidateWaveform('v001');
+ f.env.ensureVisualWave(f.cue);await new Promise(setImmediate);
+ assert.equal(f.window.QLinkVisualMediaFix.status().metrics.cacheHits,1);
+ assert.equal(f.window.QLinkVisualMediaFix.status().metrics.uploadedBytes,prev);
+ assert.equal(f.cue._wavePeaks.pk.n,2);
+});
+test('Blob waveform never reads the entire file: only bounded slices are converted',async()=>{
+ const f=fixture(),raw=new Blob([new Uint8Array(32)]);
+ raw.arrayBuffer=async()=>{throw Error('Full Blob read is forbidden')};
+ f.env.visualBlobs.v001=raw;
+ f.engine.start(f.cue);await new Promise(setImmediate);
+ assert.equal(f.upload.appended,32);
+ assert.equal(f.cue._wavePeaks.pk.n,2);
+});
+test('Disabling analysis prevents an upload without breaking independent Visual playback',async()=>{
+ const f=fixture();f.window.QLinkVisualMediaFix.setWaveformEnabled(false);
+ f.engine.start(f.cue);await new Promise(setImmediate);
+ assert.equal(f.upload.started,0);
+ assert.equal(f.window.QLinkVisualMediaFix.status().audioPlayers,1);
+ assert.equal(f.media[0].paused,false);
+});
