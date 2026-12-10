@@ -36,7 +36,8 @@
       "build/navi.png",
       "build/qlink.ico",
       "desktop/**/*.cjs",
-      "package.json"
+      "package.json",
+      "build/qlink-titlebar.ico"
     ],
     "win": {
       "icon": "build/qlink.ico",
