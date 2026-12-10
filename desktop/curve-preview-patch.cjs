@@ -1,4 +1,4 @@
-/* QLink 0.9.9.7 — curve shape previews in waveform and Inspector.
+/* QLink 0.9.9.8 — curve shape previews in waveform and Inspector.
    All icons use linqFadeProgress: the actual fade algorithm, not illustration. */
 (function () {
   'use strict';
@@ -184,7 +184,7 @@
   };
   if(!locked){addInspectorCurveButtons();addAutomationCurveOptions();}
   window.QLink096CurvePreview=Object.freeze({
-    version:'0.9.9.7',types:curveNames.map(x=>x[0]),
+    version:'0.9.9.8',types:curveNames.map(x=>x[0]),
     point:(t,curve,dir)=>dir==='out'?1-progress(t,curve):progress(t,curve)
   });
 })();

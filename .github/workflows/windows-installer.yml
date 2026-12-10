@@ -61,10 +61,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v0.9.9.7"
+          $tag = "v0.9.9.8"
           $assets = @(
-            "dist/QLink-Setup-0.9.9.7-x64.exe",
-            "dist/QLink-Portable-0.9.9.7-x64.exe",
+            "dist/QLink-Setup-0.9.9.8-x64.exe",
+            "dist/QLink-Portable-0.9.9.8-x64.exe",
             "dist/SHA256SUMS.txt"
           )
           foreach ($file in $assets) {
@@ -74,6 +74,6 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @assets --clobber --repo $env:GITHUB_REPOSITORY
           } else {
-            gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "QLink 0.9.9.7" --notes "Windows x64 Electron installer + portable EXE. Check SHA256SUMS.txt. Test audio output and video waveform on production Windows hardware."
+            gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "QLink 0.9.9.8" --notes "Windows x64 Electron installer + portable EXE. Check SHA256SUMS.txt. Test audio output and video waveform on production Windows hardware."
           }
           if ($LASTEXITCODE -ne 0) { throw "GitHub Release asset publication failed" }

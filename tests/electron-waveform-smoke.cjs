@@ -33,7 +33,10 @@ function owner(event){
   return event.sender.id;
 }
 for(const [channel,cb] of [
-  ['qlink:waveform-begin',(e,size)=>sessions.begin(owner(e),size)],
+  ['qlink:waveform-begin',(e,size,aid)=>sessions.begin(owner(e),size,aid)],
+  ['qlink:waveform-direct',(e,aid,hint)=>sessions.direct(owner(e),aid,hint)],
+  ['qlink:waveform-register',(e,aid,file,size,mtime)=>sessions.register(owner(e),aid,file,size,mtime)],
+  ['qlink:waveform-cancel-aid',(e,aid)=>sessions.cancelAid(owner(e),aid)],
   ['qlink:waveform-append',(e,token,offset,chunk)=>sessions.append(owner(e),token,offset,chunk)],
   ['qlink:waveform-finish',(e,token,hint)=>sessions.finish(owner(e),token,hint)],
   ['qlink:waveform-cancel',(e,token)=>sessions.cancel(owner(e),token)]
