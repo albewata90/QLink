@@ -141,7 +141,7 @@ function createMainWindow() {
     // Install after HTML initialization, preserving native show-control logic.
     // Apply the existing controls patch before Automation/Show refinements.
     (async () => {
-      for (const filename of ['renderer-patch.cjs', 'automation-ui-patch.cjs', 'visual-media-patch.cjs', 'curve-preview-patch.cjs']) {
+      for (const filename of ['renderer-patch.cjs', 'automation-ui-patch.cjs', 'visual-media-patch.cjs', 'curve-preview-patch.cjs', 'precision-ui-patch.cjs']) {
         const script = fs.readFileSync(path.join(__dirname, filename), 'utf8');
         await win.webContents.executeJavaScript(script, true);
       }
