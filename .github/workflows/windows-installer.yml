@@ -3,7 +3,6 @@ name: Build QLink Windows
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -17,32 +16,9 @@ permissions:
   contents: read
 
 jobs:
-  prepare-storage:
-    name: Free old artifact storage before building
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Preserve newest QLink package and delete superseded artifacts
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          # Preserve the latest successful package if the new build fails.
-          artifacts="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.name | startswith("QLink-Windows-")) | [.created_at, .id, .name] | @tsv')"
-          read -r keep_date keep_id keep_name <<< "$(printf '%s\n' "$artifacts" | sort -r | head -n 1)"
-          echo "Preserving latest available artifact ${keep_name} (${keep_id})"
-          while read -r created_at artifact_id artifact_name; do
-            [[ -z "$artifact_id" || "$artifact_id" == "$keep_id" ]] && continue
-            echo "Deleting old artifact ${artifact_name} (${artifact_id})"
-            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}"
-          done <<< "$artifacts"
-
   build-windows:
-    needs: prepare-storage
+    permissions:
+      contents: write
     name: Build Windows x64 installer and portable EXE
     runs-on: windows-2025
     timeout-minutes: 45
@@ -76,65 +52,26 @@ jobs:
             $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
             "$hash *$($_.Name)"
           } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
-      - name: Upload installable builds
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: QLink-Windows-0.9.9.5-x64
-          path: |
-            dist/QLink-Setup-0.9.9.5-x64.exe
-            dist/QLink-Portable-0.9.9.5-x64.exe
-            dist/SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 7
-
-  cleanup-old-artifacts:
-    name: Keep only the newest QLink Windows artifact
-    needs: build-windows
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Remove superseded QLink Windows build artifacts
+      # GitHub Actions artifact storage is full; GitHub Releases are outside that quota.
+      - name: Publish Windows EXEs and SHA256 checksums in GitHub Releases
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
-          # Only delete older QLink Windows packages after a verified new build.
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.name | startswith("QLink-Windows-")) | [.id, .workflow_run.id, .name] | @tsv' |
-          while read -r artifact_id source_run artifact_name; do
-            if [[ "${source_run}" != "${GITHUB_RUN_ID}" ]]; then
-              echo "Removing superseded artifact ${artifact_name} (id ${artifact_id})"
-              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}"
-            else
-              echo "Preserving current artifact ${artifact_name} (id ${artifact_id})"
-            fi
-          done
-
-  publish-release:
-    name: Publish tagged release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-windows
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download built artifacts
-        uses: actions/download-artifact@v5
-        with:
-          name: QLink-Windows-0.9.9.5-x64
-          path: release
-      - name: Create or update GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" release/* --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$tag" release/* --title "QLink $tag" --notes "Windows x64 Electron build. Unsigned test release; verify with SHA256SUMS.txt." --repo "$GITHUB_REPOSITORY"
-          fi
+          $tag = "v0.9.9.6"
+          $assets = @(
+            "dist/QLink-Setup-0.9.9.6-x64.exe",
+            "dist/QLink-Portable-0.9.9.6-x64.exe",
+            "dist/SHA256SUMS.txt"
+          )
+          foreach ($file in $assets) {
+            if (!(Test-Path $file)) { throw "Missing release asset: $file" }
+          }
+          gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @assets --clobber --repo $env:GITHUB_REPOSITORY
+          } else {
+            gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "QLink 0.9.9.6" --notes "Windows x64 Electron installer + portable EXE. Check SHA256SUMS.txt. Test audio output and video waveform on production Windows hardware."
+          }
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release asset publication failed" }

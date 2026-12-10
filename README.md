@@ -88,3 +88,13 @@ Le correzioni per la riproduzione audio delle Visual senza Video Output (#3) e p
 - Include le modifiche di 0.9.9.4: Automation senza Play/Stop nella Cue List; scelta curve Audio Gain; bordi rossi Show Status/waveform rimossi. Icone Navi originali mantenute dalla 0.9.9.3.
 
 **Test:** sono presenti test automatici sulla struttura ICO, sulle curve, sulla logica del player indipendente, sui PCM stereo e su veri video MP4 con e senza audio. La compatibilità finale con monitor/proiettore fisico, formati multimediali differenti e dispositivi MIDI richiede comunque prova su Windows.
+
+
+## QLink 0.9.9.6 — Visual stability and fade curve diagrams
+
+- **Visual audio with background or minimized output (#3):** the audio timeline stays independent from the projector; Video Output is no longer allowed to rewind the soundtrack when the window is covered, minimized or throttled. Projector video can catch up when it regains focus, while explicit transport seeks, trim and loop remain supported.
+- **Video audio waveform (#11):** FFmpeg extraction feeds precomputed L/R peaks to both existing waveform render paths, caches results by media source and works without opening Video Output. The decoded waveform is retried after temporary errors; a useful diagnostic is displayed for failures and silent videos are labeled "NO AUDIO TRACK". The selected Visual is also initialized when the Electron patch first loads.
+- **Fade curve diagrams (#17):** miniature shapes of Linear, Ease In, Ease Out, S-Curve and Equal Power in the waveform fade handles and selection modal, plus selectable previews in the Audio, Visual and Audio Gain Automation Inspector. The shape and fade direction correspond to the real curve algorithm.
+- **Windows distribution:** builds run only after successful tests on the main branch and publish installer, portable executable and SHA256 checksums in GitHub **Releases**. GitHub Actions artifact storage is full, so Releases bypasses that artifact quota and avoids duplicate PR packaging.
+
+Automated tests cover MP4/AAC and silent MP4 extraction, background playback synchronization, Pause/Resume, stereo peak caching, error reporting/retry and curve sample shapes. **Physical testing on Windows with a real Video Output and the user's media remains required; CI cannot establish that all display-driver and codec interactions are resolved.**

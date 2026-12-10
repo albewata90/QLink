@@ -112,7 +112,7 @@ function installPermissions() {
 
 function createMainWindow() {
   const win = new BrowserWindow({
-    title: 'QLink 0.9.9.5',
+    title: 'QLink 0.9.9.6',
     width: 1480,
     height: 920,
     minWidth: 980,
@@ -132,14 +132,14 @@ function createMainWindow() {
     }
   });
   configureNavigation(win.webContents);
-  // Apply the small 0.9.9.5 patch after all original HTML scripts have loaded.
+  // Apply the small 0.9.9.6 patch after all original HTML scripts have loaded.
   // The original renderer remains unchanged and checksum-verified.
   win.webContents.on('did-finish-load', () => {
     if (!isApplicationURL(win.webContents.getURL())) return;
     // Install after HTML initialization, preserving native show-control logic.
     // Apply the existing controls patch before Automation/Show refinements.
     (async () => {
-      for (const filename of ['renderer-patch.cjs', 'automation-ui-patch.cjs', 'visual-media-patch.cjs']) {
+      for (const filename of ['renderer-patch.cjs', 'automation-ui-patch.cjs', 'visual-media-patch.cjs', 'curve-preview-patch.cjs']) {
         const script = fs.readFileSync(path.join(__dirname, filename), 'utf8');
         await win.webContents.executeJavaScript(script, true);
       }

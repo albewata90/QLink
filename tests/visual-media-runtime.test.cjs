@@ -94,7 +94,7 @@ function fixture() {
 test('Visual audio is audible with no output popup and waveform peaks are extracted', async () => {
   const f = fixture();
   f.engine.start(f.cue);
-  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  await new Promise(setImmediate);
   const status = f.window.QLinkVisualMediaFix.status();
   assert.equal(status.audioPlayers, 1);
   assert.equal(status.cues[0].playing, true);
@@ -152,4 +152,58 @@ test('Muting a Visual does not turn the projector sound back on', async () => {
   f.cue.visualMute = false;
   f.engine.tick();
   assert.equal(f.media[0].muted, false);
+});
+
+
+test('Background or minimized output cannot seek the independent audio backward', async () => {
+  const f = fixture();
+  f.engine.start(f.cue);
+  await new Promise(setImmediate);
+  const output = new f.FakeMedia('video');
+  output.currentTime = 1.1; output.readyState = 1;
+  output.ownerDocument = {
+    visibilityState: 'hidden',
+    defaultView: { closed:false, document:{ hasFocus:()=>false } }
+  };
+  f.records.get(f.cue.id).el = {
+    isConnected:true,
+    querySelector(selector){return selector==='video'?output:null;}
+  };
+  const audio = f.media[0];
+  audio.currentTime=5.5;
+  f.clock.currentTime=9;
+  for(let i=0;i<6;i++)f.engine.tick();
+  assert.equal(audio.currentTime,5.5,'audio position remains monotonic');
+  assert.equal(output.currentTime,1.1,'stalled background video does not drive audio');
+  assert.equal(f.cue.previewTime,5.5,'playhead tracks audio');
+  output.ownerDocument.visibilityState='visible';
+  output.ownerDocument.defaultView.document.hasFocus=()=>true;
+  f.engine.tick();
+  assert.equal(audio.currentTime,5.5);
+  assert.equal(output.currentTime,5.5,'projector catches up on focus');
+});
+
+test('Stereo peaks are cached for editor and legacy waveform paint paths', async () => {
+  const f=fixture();
+  f.engine.start(f.cue);
+  await new Promise(setImmediate);
+  assert.equal(f.cue._wavePeaks.pk.n,2);
+  assert.equal(f.cue._wavePaintProxy.pk, f.cue._wavePeaks.pk);
+  assert.equal(f.window.QLinkVisualMediaFix.status().waveformCache,1);
+});
+
+test('Wave decoder errors are shown with a useful diagnostic and can be retried', async () => {
+  const f=fixture();
+  f.window.qlinkDesktop.getVideoWaveform=async()=>{throw Error('Decoder unavailable')};
+  f.engine.start(f.cue);
+  await new Promise(setImmediate);
+  assert.equal(f.cue._waveError,true);
+  assert.match(f.cue._waveErrorMessage,/Decoder unavailable/);
+  f.window.qlinkDesktop.getVideoWaveform=async()=>({
+    duration:10,hasAudio:true,bins:[[-.2,.2,-.1,.1]]
+  });
+  f.window.QLinkVisualMediaFix.retryWaveform(f.cue);
+  await new Promise(setImmediate);
+  assert.equal(f.cue._waveError,false);
+  assert.equal(f.cue._wavePeaks.pk.n,1);
 });
