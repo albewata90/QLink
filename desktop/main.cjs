@@ -156,8 +156,8 @@ function createMainWindow() {
       dialog.showMessageBox(win, {
         type: 'error',
         title: 'QLink',
-        message: 'QLink non si è caricato completamente.',
-        detail: 'Non usarlo in spettacolo: riavvia il programma.\n\n' + String(err?.message || err)
+        message: 'QLink did not load completely.',
+        detail: 'Do not use it for a show: restart the program.\n\n' + String(err?.message || err)
       });
     });
   });
@@ -171,9 +171,9 @@ function createMainWindow() {
     const choice = dialog.showMessageBoxSync(win, {
       type: 'warning',
       title: 'QLink',
-      message: 'Chiudere QLink?',
-      detail: 'La riproduzione di audio e video verrà interrotta.',
-      buttons: ['Annulla', 'Chiudi'],
+      message: 'Close QLink?',
+      detail: 'Audio and video playback will stop.',
+      buttons: ['Cancel', 'Close'],
       defaultId: 0,
       cancelId: 0,
       noLink: true
