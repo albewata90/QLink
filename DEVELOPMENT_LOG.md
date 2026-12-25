@@ -16,11 +16,14 @@ GitHub Actions run **48550335014** (run #35), for commit `1f8a42d`, completed su
 
 ## Outstanding items
 
-- #19: trusted Authenticode signing and SmartScreen reputation; depends on owner selection/activation of a signing identity/service.
 - #20: implementation appears present in 0.9.9.7, but GitHub issue remains open and must be reconciled after practical validation.
 - Actual Windows/show/projector/MIDI validation remains outside what CI can fully establish.
-- Metadata mismatch: package version `0.9.9` vs build/release version `0.9.9.9`.
-- README has a stale 0.9.9.5 heading and legacy instructions.
+
+## 2026-12-25 — Documentation cleanup
+
+- Code signing (#19) dropped at the owner's request.
+- README heading and download steps updated to 0.9.9.9.
+- No application code changed. No release approved.
 
 ## Logging rule
 

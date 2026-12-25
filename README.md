@@ -1,4 +1,4 @@
-# QLink 0.9.9.5 — Electron / Windows
+# QLink 0.9.9.9 — Electron / Windows
 
 Questa release utilizza il renderer HTML verificato della 0.9.9.1, senza riscriverlo. In Electron applica un piccolo patch separato per GO da tastiera, scelta dei Trigger Marker e regolazione con rotella. Restano inoltre le correzioni mirate alla finestra Visual Output su Electron 45 e rimozione dei pulsanti Preflight/Diagnostics sovrapposti all'interfaccia. Cue, transizioni, waveform, automation, Group, MIDI e motore Visual non vengono riscritti.
 
@@ -7,12 +7,12 @@ Questa release utilizza il renderer HTML verificato della 0.9.9.1, senza riscriv
 1. Creare un **repository GitHub** (privato se il sorgente non deve essere pubblico).
 2. Caricare i **contenuti** di questa cartella alla radice del repository, mantenendo anche `.github/workflows/windows-installer.yml`.
 3. Aprire GitHub → **Actions** → **Build QLink Windows** → **Run workflow**. Il workflow parte anche a ogni push su `main`.
-4. A compilazione riuscita, aprire l'esecuzione in Actions → **Artifacts** → scaricare `QLink-Windows-0.9.9.5-x64`.
-5. Dentro lo ZIP dell'artifact ci saranno:
-   - `QLink-Setup-0.9.9.5-x64.exe` — installer NSIS di Windows 64 bit;
-   - `QLink-Portable-0.9.9.5-x64.exe` — app portable;
+4. A compilazione riuscita, aprire **Releases** nel repository (la pubblicazione avviene a ogni push su `main`).
+5. Nella release ci saranno:
+   - `QLink-Setup-0.9.9.9-x64.exe` — installer NSIS di Windows 64 bit;
+   - `QLink-Portable-0.9.9.9-x64.exe` — app portable;
    - `SHA256SUMS.txt` — checksum per verificare i download.
-6. Per pubblicare automaticamente una Release scaricabile dal repository, creare e inviare il tag `v0.9.9.5`. Occorre permettere a GitHub Actions di scrivere le Releases (impostazione repository, se necessaria).
+6. La release `v0.9.9.9` viene creata o aggiornata dal workflow: un nuovo push su `main` sostituisce gli eseguibili esistenti.
 
 **Nota:** questo ambiente non ha accesso al registry npm né a un runner Windows, quindi l'eseguibile Electron/NSIS non è stato compilato qui. GitHub Actions lo compilerà sul runner Windows. Non confondere il precedente launcher Edge/Go con questa build.
 
@@ -43,7 +43,6 @@ La finestra Visual Output usa ancora il sistema `window.open('', 'stagecueOutput
 - File dello show: invariato. Il caricamento automatico dei media nella cache Electron non è una nuova funzione della v0.9.9.5.
 - Codec: rimangono quelli supportati dalla distribuzione Electron/Chromium. Non è incluso un decoder FFmpeg esterno.
 - MIDI: vengono richiesti i permessi Chromium necessari; OSC WebSocket usa ancora il bridge esterno già previsto nell'HTML.
-- Installer attualmente **non firmato**. Windows SmartScreen potrebbe avvisare; per la distribuzione professionale sarà opportuna una firma del codice.
 
 ## Architettura per futuri engine nativi
 
@@ -109,7 +108,7 @@ Release correttiva, **non** versione stabile 1.0.
 - **Granularità (#20):** Speed in Inspector e Dock a passi di 1 punto percentuale (anziché 5); gli altri input percentuali con passo 5 diventano passo 1, con movimento della rotella più fine per pan e trigger marker.
 - **Test:** regressioni su chunk IPC ordinati e limitati, decoder FFmpeg per MP4 con AAC, fade dello Stop All, precisione dei controlli, più test reale Electron che misura pixel della waveform sulla canvas della Visual selezionata.
 
-Lo storico degli show esistenti non è modificato. La v1.0 è riservata alla prima release stabilizzata dopo collaudo pratico. L'issue della firma digitale SmartScreen (#19) richiede ancora una identità verificata e un certificato/servizio di firma: resta aperta.
+Lo storico degli show esistenti non è modificato. La v1.0 è riservata alla prima release stabilizzata dopo collaudo pratico.
 
 ## QLink 0.9.9.8 — performance candidate
 
