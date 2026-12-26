@@ -6,6 +6,10 @@
 **Current Windows candidate:** `0.9.9.9`  
 **Release policy:** 1.0 is reserved for the first stable release after practical validation.
 
+## Release publishing
+
+Manual only: Actions → Build QLink Windows → Run workflow on `main`. An existing release is never overwritten.
+
 ## Current state
 
 The latest inspected GitHub Actions run for commit `1f8a42d` completed successfully (run #35). All steps passed:
