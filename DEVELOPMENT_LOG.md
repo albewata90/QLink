@@ -2,6 +2,10 @@
 
 This is a concise project-level log. Git commits remain the authoritative detailed history.
 
+## 2026-12-27 — Manual release publishing (branch `ci/manual-release`)
+
+- Pushes to `main` test and build but no longer publish. Publishing needs a manual **Run workflow** on `main` and never overwrites an existing release. Version is read from `build.buildVersion`. No app code changed; no release published.
+
 ## 2026-12-10 — 0.9.9.7 to 0.9.9.9 candidate
 
 - **0.9.9.7** (`ca67637`): Visual video waveform improvements, synchronized 0.5 s Stop All fade, fine Speed/control increments, native titlebar icon. Commit message reports 48 unit/regression tests and Electron/Chromium MP4/AAC waveform pixel verification; explicitly references fixes #11, #20 and #21.

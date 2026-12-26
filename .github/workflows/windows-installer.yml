@@ -60,24 +60,23 @@ jobs:
           } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
       # GitHub Actions artifact storage is full; GitHub Releases are outside that quota.
       - name: Publish Windows EXEs and SHA256 checksums in GitHub Releases
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v0.9.9.9"
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).build.buildVersion
+          if (-not $version) { throw 'build.buildVersion missing in package.json' }
+          $tag = "v$version"
           $assets = @(
-            "dist/QLink-Setup-0.9.9.9-x64.exe",
-            "dist/QLink-Portable-0.9.9.9-x64.exe",
+            "dist/QLink-Setup-$version-x64.exe",
+            "dist/QLink-Portable-$version-x64.exe",
             "dist/SHA256SUMS.txt"
           )
           foreach ($file in $assets) {
             if (!(Test-Path $file)) { throw "Missing release asset: $file" }
           }
           gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null | Out-Null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag @assets --clobber --repo $env:GITHUB_REPOSITORY
-          } else {
-            gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "QLink 0.9.9.9" --notes "Windows x64 Electron installer + portable EXE. Check SHA256SUMS.txt. Test audio output and video waveform on production Windows hardware."
-          }
+          if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists: bump the version in package.json. Nothing was overwritten." }
+          gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "QLink $version" --notes "Windows x64 Electron installer + portable EXE. Check SHA256SUMS.txt. Test audio output and video waveform on production Windows hardware."
           if ($LASTEXITCODE -ne 0) { throw "GitHub Release asset publication failed" }
