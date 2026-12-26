@@ -5,7 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {
   app, BrowserWindow, Menu, dialog, ipcMain,
-  net, protocol, session
+  net, protocol, session, powerSaveBlocker
 } = require('electron');
 const { APP_URL, isApplicationURL, isApplicationOrigin, isOutputPopup, isFaviconURL } = require('./url-policy.cjs');
 const { capabilities } = require('./native/engines.cjs');
@@ -150,13 +150,36 @@ function createMainWindow() {
         if(win.isDestroyed()||win.webContents.isDestroyed())return;
          await win.webContents.executeJavaScript(script, true);
       }
-    })().catch(err => console.error('QLink desktop renderer patch failed:', err));
+    })().catch(err => {
+      console.error('QLink desktop renderer patch failed:', err);
+      if (win.isDestroyed()) return;
+      dialog.showMessageBox(win, {
+        type: 'error',
+        title: 'QLink',
+        message: 'QLink did not load completely.',
+        detail: 'Do not use it for a show: restart the program.\n\n' + String(err?.message || err)
+      });
+    });
   });
   win.webContents.on('did-create-window', (child) => {
     // QLink's current output uses about:blank + document.write(), unchanged.
     configureNavigation(child.webContents);
   });
   win.once('ready-to-show', () => {if(!win.isDestroyed())win.show();});
+  // A stray click on X must not stop a running show.
+  win.on('close', (event) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      title: 'QLink',
+      message: 'Close QLink?',
+      detail: 'Audio and video playback will stop.',
+      buttons: ['Cancel', 'Close'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true
+    });
+    if (choice !== 1) event.preventDefault();
+  });
   win.on('closed', () => {
     waveformSessions.disposeOwner(waveformOwner).catch(console.error);
     if (mainWindow === win) mainWindow = null;
@@ -223,6 +246,8 @@ app.whenReady().then(() => {
   ipcMain.handle('qlink:waveform-cancel',(event,token)=>
     waveformSessions.cancel(owner(event),token));
   installPermissions();
+  // Keep the PC and the projector output awake while QLink is open.
+  powerSaveBlocker.start('prevent-display-sleep');
   if (gotLock) mainWindow = createMainWindow();
 }).catch((err) => {
   dialog.showErrorBox('QLink startup failed', String(err?.stack || err));

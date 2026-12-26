@@ -1,7 +1,9 @@
 'use strict';
 // Run the production main-process lifecycle with an incomplete upload.
 const fs=require('node:fs');const os=require('node:os');const path=require('node:path');
-const {app,BrowserWindow}=require('electron');
+const {app,BrowserWindow,dialog}=require('electron');
+// Answer the close confirmation automatically in CI.
+dialog.showMessageBoxSync=()=>1;
 app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'qlink-close-smoke-')));
 let closed=false,failed=false;
 const timeout=setTimeout(()=>{failed=true;console.error('Production close timed out');app.exit(1)},30000);
